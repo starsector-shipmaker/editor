@@ -8,7 +8,7 @@
             <PatternLayout pattern="%d{HH:mm:ss.SSS} %-5level %-25.25logger{1} - %msg%n" />
         </GUIAppender>
         <RollingFile name="RollingFile" fileName="logs/ship_editor.log"
-                     filePattern="logs/ship_editor-%d{MM-dd-yyyy}-%i.log">
+                     filePattern="logs/ship_editor-%d{MM-dd-yyyy}-%i.log.gz">
             <PatternLayout pattern="%d{yyyy-MM-dd HH:mm:ss.SSS} [%15.15t] %-5level %-25.25logger{1} - %msg%n" />
             <Policies>
                 <SizeBasedTriggeringPolicy size="10 MB" />

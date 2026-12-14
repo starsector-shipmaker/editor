@@ -438,6 +438,9 @@ public class ShipCSVEntry implements LayerableEntry, InstallableEntry {
         }
 
         ShipLayer newLayer = FileUtilities.createShipLayerWithSprite(spriteFile);
+        if (newLayer == null) {
+            return null;
+        }
         newLayer.initializeHullData(spec);
 
         var currentLoadingFuture = getLoadingFuture();
@@ -468,12 +471,15 @@ public class ShipCSVEntry implements LayerableEntry, InstallableEntry {
             log.error("Hull spec file not loaded, painter not created: {}", this.hullID);
             return null;
         }
-        ShipPainter shipPainter = new ShipPainter(layer);
-
         String spriteName = spec.getSpriteName();
         Path spriteFilePath = Path.of(spriteName);
         File spriteFile = FileLoading.fetchDataFile(spriteFilePath, this.packageFolderPath);
         Sprite sprite = FileLoading.loadSprite(spriteFile);
+        if (sprite == null) {
+            log.error("Cannot create ship painter: sprite could not be loaded: {}", spriteFilePath);
+            return null;
+        }
+        ShipPainter shipPainter = new ShipPainter(layer);
         shipPainter.setSprite(sprite);
         shipPainter.setBaseHullSprite(sprite);
 

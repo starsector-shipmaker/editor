@@ -334,14 +334,15 @@ public class ShipPainter extends LayerPainter {
 
     @Override
     public Point2D getEntityCenter() {
-        ShipCenterPoint shipCenter = this.getShipCenter();
-        return shipCenter.getPosition();
+        CenterPointPainter pointPainter = this.getCenterPointPainter();
+        ShipCenterPoint shipCenter = pointPainter != null ? pointPainter.getCenterPoint() : null;
+        return shipCenter != null ? shipCenter.getPosition() : this.getSpriteCenter();
     }
 
     @Override
     public Point2D getRotationAnchor() {
         CenterPointPainter pointPainter = this.getCenterPointPainter();
-        if (pointPainter == null) {
+        if (pointPainter == null || pointPainter.getCenterPoint() == null) {
             return this.getSpriteCenter();
         }
         Point2D moduleAnchorOffset = pointPainter.getModuleAnchorOffset();

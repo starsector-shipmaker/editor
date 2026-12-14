@@ -40,7 +40,7 @@ public class CoreIndexManager {
         synchronized (LOCK) {
             if (isLoaded) return;
             if (SettingsManager.getSettings() == null) {
-                log.warn("Settings not initialized. Cannot load core index.");
+                log.debug("Settings not initialized. Core index loading deferred.");
                 return;
             }
         

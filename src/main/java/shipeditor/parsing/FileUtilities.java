@@ -149,6 +149,10 @@ public final class FileUtilities {
 
     public static ShipLayer createShipLayerWithSprite(File spriteFile) {
         Sprite sprite = FileLoading.loadSprite(spriteFile);
+        if (sprite == null) {
+            log.error("Cannot create ship layer: sprite could not be loaded: {}", spriteFile);
+            return null;
+        }
 
         var manager = StaticController.getLayerManager();
         ShipLayer layer = null;

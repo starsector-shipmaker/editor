@@ -27,15 +27,19 @@ class SavedFileIndexTest {
         try {
             DatabaseManager.initializeDatabase();
             DatabaseQueryService.ensureModExists("test-mod", "Test", directory.toString());
+            Path unowned = directory.resolve("unowned.proj");
+            Files.writeString(unowned, "{\"id\":\"unowned\"}");
+            assertFalse(IndexScannerTask.indexSavedFileForMod(unowned, StringConstants.PROJECTILE_TYPE, "missing-mod"));
+            assertTrue(Files.exists(unowned));
             Path hull = directory.resolve("yeoman.ship");
             Files.writeString(hull, "{\"hullId\":\"yeoman\",\"hullName\":\"Yeoman\",\"spriteName\":\"graphics/yeoman.png\",\"hullSize\":\"FRIGATE\"}");
-            IndexScannerTask.indexSavedFileForMod(hull, StringConstants.SHIP_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(hull, StringConstants.SHIP_TYPE, "test-mod"));
             IndexedFile first = DatabaseQueryService.getFileByPath(hull.toString());
             assertNotNull(first);
             assertEquals("yeoman", first.getEntityId());
             assertEquals("graphics/yeoman.png", first.getSpritePath());
             Files.writeString(hull, "{\"hullId\":\"yeoman2\",\"hullName\":\"New Name\"}");
-            IndexScannerTask.indexSavedFileForMod(hull, StringConstants.SHIP_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(hull, StringConstants.SHIP_TYPE, "test-mod"));
             IndexedFile updated = DatabaseQueryService.getFileByPath(hull.toString());
             assertEquals(first.getUuid(), updated.getUuid());
             assertEquals("yeoman2", updated.getEntityId());
@@ -43,7 +47,7 @@ class SavedFileIndexTest {
 
             Path variant = directory.resolve("yeoman.variant");
             Files.writeString(variant, "{\"variantId\":\"yeoman_combat\",\"hullId\":\"yeoman2\"}");
-            IndexScannerTask.indexSavedFileForMod(variant, StringConstants.VARIANT_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(variant, StringConstants.VARIANT_TYPE, "test-mod"));
             IndexedFile indexedVariant = DatabaseQueryService.getFileByPath(variant.toString());
             assertNotNull(indexedVariant);
             assertEquals("yeoman_combat", indexedVariant.getEntityId());
@@ -51,7 +55,7 @@ class SavedFileIndexTest {
 
             Path skin = directory.resolve("yeoman.skin");
             Files.writeString(skin, "{\"skinHullId\":\"yeoman_skin\",\"baseHullId\":\"yeoman2\"}");
-            IndexScannerTask.indexSavedFileForMod(skin, StringConstants.SKIN_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(skin, StringConstants.SKIN_TYPE, "test-mod"));
             IndexedFile indexedSkin = DatabaseQueryService.getFileByPath(skin.toString());
             assertNotNull(indexedSkin);
             assertEquals("yeoman_skin", indexedSkin.getEntityId());
@@ -59,7 +63,7 @@ class SavedFileIndexTest {
 
             Path weapon = directory.resolve("cannon.wpn");
             Files.writeString(weapon, "{\"id\":\"cannon\",\"turretSprite\":\"graphics/cannon.png\"}");
-            IndexScannerTask.indexSavedFileForMod(weapon, StringConstants.WEAPON_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(weapon, StringConstants.WEAPON_TYPE, "test-mod"));
             IndexedFile indexedWeapon = DatabaseQueryService.getFileByPath(weapon.toString());
             assertNotNull(indexedWeapon);
             assertEquals("cannon", indexedWeapon.getEntityId());
@@ -67,7 +71,7 @@ class SavedFileIndexTest {
 
             Path projectile = directory.resolve("shot.proj");
             Files.writeString(projectile, "{\"id\":\"shot\"}");
-            IndexScannerTask.indexSavedFileForMod(projectile, StringConstants.PROJECTILE_TYPE, "test-mod");
+            assertTrue(IndexScannerTask.indexSavedFileForMod(projectile, StringConstants.PROJECTILE_TYPE, "test-mod"));
             IndexedFile indexedProjectile = DatabaseQueryService.getFileByPath(projectile.toString());
             assertNotNull(indexedProjectile);
             assertEquals("shot", indexedProjectile.getEntityId());

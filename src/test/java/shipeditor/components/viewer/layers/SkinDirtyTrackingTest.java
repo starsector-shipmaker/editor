@@ -9,6 +9,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class SkinDirtyTrackingTest {
     @Test
+    void csvRowsAreTrackedIndependentlyForTheSameFile() {
+        LayerManager manager = new LayerManager();
+        var first = new shipeditor.components.datafiles.entities.ShipCSVEntry(
+                new java.util.HashMap<>(java.util.Map.of("id", "first")), null,
+                java.nio.file.Path.of("mod"), "ship_data.csv", java.nio.file.Path.of("mod/data/hulls/ship_data.csv"));
+        var second = new shipeditor.components.datafiles.entities.ShipCSVEntry(
+                new java.util.HashMap<>(java.util.Map.of("id", "second")), null,
+                java.nio.file.Path.of("mod"), "ship_data.csv", java.nio.file.Path.of("mod/data/hulls/ship_data.csv"));
+        manager.markCsvUnsaved(first);
+        manager.markCsvUnsaved(second);
+        manager.markCsvSaved(first);
+        assertEquals(java.util.List.of(second), manager.getDirtyCsvEntries());
+    }
+
+    @Test
+    void projectileChangesRemainDirtyUntilSaved() {
+        LayerManager manager = new LayerManager();
+        var projectile = new shipeditor.components.viewer.layers.weapon.ProjectileLayer();
+        manager.markUnsaved(projectile, "projectile");
+        assertTrue(manager.isLayerDirty(projectile));
+        assertTrue(manager.isCategoryDirty(projectile, "projectile"));
+        manager.markSaved(projectile, "projectile");
+        assertFalse(manager.isLayerDirty(projectile));
+    }
+
+    @Test
     void savingOneSkinKeepsOtherSkinsDirty() {
         LayerManager manager = new LayerManager();
         ShipLayer layer = new ShipLayer();

@@ -46,8 +46,10 @@ public final class IndexScannerTask {
     private IndexScannerTask() {
     }
 
+    public enum IndexOutcome { INDEXED, OUTSIDE_CONFIGURED_MOD, FAILED }
+
     /** Updates the index immediately after a data file is saved inside a configured mod. */
-    public static void indexSavedFile(Path path, String type) {
+    public static IndexOutcome indexSavedFile(Path path, String type) {
         Path absolutePath = path.toAbsolutePath().normalize();
         Path modFolder = null;
         for (Path candidate : SettingsManager.getAllModFolders()) {
@@ -59,15 +61,15 @@ public final class IndexScannerTask {
         }
         if (modFolder == null || modFolder.getFileName() == null) {
             log.debug("Saved file is outside configured mod folders: {}", absolutePath);
-            return;
+            return IndexOutcome.OUTSIDE_CONFIGURED_MOD;
         }
 
         String modId = modFolder.getFileName().toString();
         DatabaseQueryService.ensureModExists(modId, modId, modFolder.toString());
-        indexSavedFileForMod(absolutePath, type, modId);
+        return indexSavedFileForMod(absolutePath, type, modId) ? IndexOutcome.INDEXED : IndexOutcome.FAILED;
     }
 
-    static void indexSavedFileForMod(Path absolutePath, String type, String modId) {
+    static boolean indexSavedFileForMod(Path absolutePath, String type, String modId) {
         EntityMetadata metadata = extractEntityMetadata(absolutePath.toFile(), type,
                 FileUtilities.getConfigured());
         String filename = absolutePath.getFileName().toString();
@@ -92,8 +94,10 @@ public final class IndexScannerTask {
             pstmt.setString(12, metadata.metaValue() != null ? metadata.metaValue() : "");
             pstmt.executeUpdate();
             DatabaseQueryService.clearTypeCache();
+            return true;
         } catch (SQLException e) {
             log.error("Failed to index saved file: {}", absolutePath, e);
+            return false;
         }
     }
 

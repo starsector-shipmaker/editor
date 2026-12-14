@@ -19,6 +19,7 @@ import shipeditor.communication.events.viewer.layers.LayerEvents.LayerShipDataIn
 import shipeditor.communication.events.viewer.layers.LayerEvents.ShipLayerCreated;
 import shipeditor.communication.events.viewer.layers.LayerEvents.WeaponLayerCreated;
 import shipeditor.components.datafiles.entities.ShipCSVEntry;
+import shipeditor.components.datafiles.entities.CSVEntry;
 import shipeditor.components.viewer.layers.ship.ShipLayer;
 import shipeditor.components.viewer.layers.ship.ShipPainter;
 import shipeditor.components.viewer.layers.ship.data.ActiveShipSpec;
@@ -27,6 +28,8 @@ import shipeditor.components.viewer.layers.ship.data.ShipSkin;
 import shipeditor.components.viewer.layers.ship.data.ShipVariant;
 import shipeditor.components.viewer.layers.weapon.WeaponLayer;
 import shipeditor.representation.GameDataRepository;
+import shipeditor.representation.DocumentChangeManager;
+import shipeditor.representation.DocumentChangeManager.DocumentType;
 import shipeditor.representation.ship.HullSpecFile;
 import shipeditor.representation.ship.SkinSpecFile;
 import shipeditor.utility.graphics.Sprite;
@@ -39,9 +42,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
-import java.util.Collections;
-import java.util.IdentityHashMap;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import shipeditor.communication.events.components.ComponentEvents.LayerTabUpdated;
@@ -65,10 +65,61 @@ public class LayerManager {
 
     private ViewerLayer activeLayer;
 
-    private final Map<ViewerLayer, List<String>> unsavedChangesRegistry = new HashMap<>();
+    private final DocumentChangeManager documentChanges = new DocumentChangeManager();
+    private final Map<Path, Path> csvDocuments = new HashMap<>();
 
-    private final Map<ViewerLayer, Set<ShipSkin>> unsavedSkins = new HashMap<>();
-    private final Map<ViewerLayer, Set<ShipVariant>> unsavedVariants = new HashMap<>();
+    public void recordIndexOutcome(Object document, DocumentType type, Path path,
+                                   shipeditor.parsing.loading.IndexScannerTask.IndexOutcome outcome) {
+        if (document instanceof ViewerLayer layer) {
+            documentChanges.recordIndexOutcome(layer, type, layer, path, outcome);
+            return;
+        }
+        for (ViewerLayer layer : layers) {
+            if (layer instanceof ShipLayer shipLayer
+                    && ((document instanceof ShipSkin skin && shipLayer.getSkins().contains(skin))
+                    || (document instanceof ShipVariant variant && (shipLayer.getActiveVariant() == variant
+                    || shipLayer.getLoadedVariants().containsValue(variant))))) {
+                documentChanges.recordIndexOutcome(layer, type, document, path, outcome);
+            }
+        }
+    }
+
+    public void retryFailedIndexes() {
+        for (var failed : documentChanges.getFailedIndexes()) {
+            String type = switch (failed.type()) {
+                case HULL -> shipeditor.utility.text.StringConstants.SHIP_TYPE;
+                case SKIN -> shipeditor.utility.text.StringConstants.SKIN_TYPE;
+                case VARIANT -> shipeditor.utility.text.StringConstants.VARIANT_TYPE;
+                case WEAPON -> shipeditor.utility.text.StringConstants.WEAPON_TYPE;
+                case PROJECTILE -> shipeditor.utility.text.StringConstants.PROJECTILE_TYPE;
+                case CSV -> null;
+            };
+            if (type == null) continue;
+            var outcome = shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(failed.path(), type);
+            documentChanges.recordIndexOutcome(failed.owner(), failed.type(), failed.document(), failed.path(), outcome);
+        }
+    }
+
+    public void markCsvUnsaved(CSVEntry entry) {
+        if (entry == null || entry.getTableFilePath() == null) return;
+        Path path = entry.getTableFilePath().toAbsolutePath().normalize();
+        Path owner = csvDocuments.computeIfAbsent(path, ignored -> path);
+        documentChanges.markDirty(owner, DocumentType.CSV, entry);
+    }
+
+    public void markCsvSaved(CSVEntry entry) {
+        if (entry == null || entry.getTableFilePath() == null) return;
+        Path owner = csvDocuments.get(entry.getTableFilePath().toAbsolutePath().normalize());
+        if (owner != null) documentChanges.markSaved(owner, DocumentType.CSV, entry);
+    }
+
+    public List<CSVEntry> getDirtyCsvEntries() {
+        List<CSVEntry> result = new ArrayList<>();
+        for (Path owner : csvDocuments.values()) {
+            result.addAll(documentChanges.getDirtyDocuments(owner, DocumentType.CSV, CSVEntry.class));
+        }
+        return result;
+    }
 
     public List<String> getUnsavedLayerNames() {
         return getUnsavedLayerNames(layer -> true);
@@ -76,7 +127,7 @@ public class LayerManager {
 
     public List<String> getUnsavedLayerNames(Predicate<ViewerLayer> include) {
         List<String> names = new ArrayList<>();
-        for (ViewerLayer layer : unsavedChangesRegistry.keySet()) {
+        for (ViewerLayer layer : documentChanges.getDirtyOwners(ViewerLayer.class)) {
             if (!include.test(layer)) continue;
             String layerName = "";
             if (layer instanceof ShipLayer shipLayer) {
@@ -125,96 +176,88 @@ public class LayerManager {
                 return;
             }
         }
+        DocumentType type = documentType(changeType);
+        if (type != null) documentChanges.markDirty(layer, type, layer);
         markCategoryUnsaved(layer, changeType);
     }
 
+    private static DocumentType documentType(String category) {
+        if (category == null) return null;
+        return switch (category) {
+            case "hull" -> DocumentType.HULL;
+            case "skin" -> DocumentType.SKIN;
+            case "variant" -> DocumentType.VARIANT;
+            case "weapon" -> DocumentType.WEAPON;
+            case "projectile" -> DocumentType.PROJECTILE;
+            default -> null;
+        };
+    }
+
     private void markCategoryUnsaved(ViewerLayer layer, String changeType) {
-        List<String> types = unsavedChangesRegistry.computeIfAbsent(layer, k -> new ArrayList<>());
-        if (!types.contains(changeType)) {
-            types.add(changeType);
-            EventBus.publish(new LayerTabUpdated(layer));
-        }
+        EventBus.publish(new LayerTabUpdated(layer));
     }
 
     public void markSaved(ViewerLayer layer, String changeType) {
-        if ("skin".equals(changeType)) {
-            unsavedSkins.remove(layer);
-        } else if ("variant".equals(changeType)) {
-            unsavedVariants.remove(layer);
-        }
-        List<String> types = unsavedChangesRegistry.get(layer);
-        if (types != null) {
-            types.remove(changeType);
-            if (types.isEmpty()) {
-                unsavedChangesRegistry.remove(layer);
-            }
+        DocumentType type = documentType(changeType);
+        if (type != null && documentChanges.isTypeDirty(layer, type)) {
+            documentChanges.clearType(layer, type);
             EventBus.publish(new LayerTabUpdated(layer));
         }
     }
 
     public void markSkinUnsaved(ShipLayer layer, ShipSkin skin) {
         if (layer == null || skin == null || skin.isBase()) return;
-        unsavedSkins.computeIfAbsent(layer, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(skin);
+        documentChanges.markDirty(layer, DocumentType.SKIN, skin);
         markCategoryUnsaved(layer, "skin");
     }
 
     public void markVariantUnsaved(ShipLayer layer, ShipVariant variant) {
         if (layer == null || variant == null || variant.isEmpty()) return;
-        unsavedVariants.computeIfAbsent(layer, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(variant);
+        documentChanges.markDirty(layer, DocumentType.VARIANT, variant);
         markCategoryUnsaved(layer, "variant");
     }
 
     public boolean isVariantDirty(ShipLayer layer, ShipVariant variant) {
-        Set<ShipVariant> variants = unsavedVariants.get(layer);
-        return variants != null && variants.contains(variant);
+        return documentChanges.isDirty(layer, DocumentType.VARIANT, variant);
     }
 
     public List<ShipVariant> getDirtyVariants(ShipLayer layer) {
-        Set<ShipVariant> variants = unsavedVariants.get(layer);
-        return variants == null ? List.of() : new ArrayList<>(variants);
+        return documentChanges.getDirtyDocuments(layer, DocumentType.VARIANT, ShipVariant.class);
     }
 
     public void markVariantSaved(ShipLayer layer, ShipVariant variant) {
-        Set<ShipVariant> variants = unsavedVariants.get(layer);
-        if (variants == null || !variants.remove(variant)) return;
-        if (variants.isEmpty()) {
-            markSaved(layer, "variant");
-        } else {
-            EventBus.publish(new LayerTabUpdated(layer));
+        if (!documentChanges.isDirty(layer, DocumentType.VARIANT, variant)) return;
+        documentChanges.markSaved(layer, DocumentType.VARIANT, variant);
+        if (getDirtyVariants(layer).isEmpty()) {
+            documentChanges.clearType(layer, DocumentType.VARIANT);
         }
+        EventBus.publish(new LayerTabUpdated(layer));
     }
 
     public boolean isSkinDirty(ShipLayer layer, ShipSkin skin) {
-        Set<ShipSkin> skins = unsavedSkins.get(layer);
-        return skins != null && skins.contains(skin);
+        return documentChanges.isDirty(layer, DocumentType.SKIN, skin);
     }
 
     public List<ShipSkin> getDirtySkins(ShipLayer layer) {
-        Set<ShipSkin> skins = unsavedSkins.get(layer);
-        return skins == null ? List.of() : new ArrayList<>(skins);
+        return documentChanges.getDirtyDocuments(layer, DocumentType.SKIN, ShipSkin.class);
     }
 
     public void markSkinSaved(ShipLayer layer, ShipSkin skin) {
-        Set<ShipSkin> skins = unsavedSkins.get(layer);
-        if (skins == null || !skins.remove(skin)) return;
-        if (skins.isEmpty()) {
-            markSaved(layer, "skin");
-        } else {
-            EventBus.publish(new LayerTabUpdated(layer));
+        if (!documentChanges.isDirty(layer, DocumentType.SKIN, skin)) return;
+        documentChanges.markSaved(layer, DocumentType.SKIN, skin);
+        if (getDirtySkins(layer).isEmpty()) {
+            documentChanges.clearType(layer, DocumentType.SKIN);
         }
+        EventBus.publish(new LayerTabUpdated(layer));
     }
 
     public boolean isLayerDirty(ViewerLayer layer) {
-        if (layer instanceof ShipLayer) {
-            return isHullDirty(layer) || isVariantDirty(layer) || isCategoryDirty(layer, "skin");
-        }
-        List<String> types = unsavedChangesRegistry.get(layer);
-        return types != null && !types.isEmpty();
+        return documentChanges.isOwnerDirty(layer);
     }
 
     public boolean isCategoryDirty(ViewerLayer layer, String category) {
-        List<String> types = unsavedChangesRegistry.get(layer);
-        return types != null && types.contains(category);
+        DocumentType type = documentType(category);
+        return type != null && documentChanges.isTypeDirty(layer, type);
     }
 
     public boolean isHullDirty(ViewerLayer layer) {
@@ -346,9 +389,7 @@ public class LayerManager {
             this.setActiveLayer(null);
         }
         layers.remove(layer);
-        unsavedChangesRegistry.remove(layer);
-        unsavedSkins.remove(layer);
-        unsavedVariants.remove(layer);
+        documentChanges.clearOwner(layer);
         EventBus.publish(new ViewerLayerRemovalConfirmed(layer));
         EventBus.publish(new shipeditor.communication.events.viewer.control.ControlEvents.ViewerTransformsReset());
     }

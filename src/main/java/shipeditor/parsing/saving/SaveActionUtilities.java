@@ -8,11 +8,26 @@ import shipeditor.parsing.loading.JsonSpecLoader;
 import java.io.File;
 import java.lang.reflect.Method;
 import java.util.Map;
+import java.nio.file.Path;
+import shipeditor.parsing.loading.IndexScannerTask;
+import shipeditor.representation.DocumentChangeManager.DocumentType;
+import shipeditor.utility.components.ToastManager;
+import shipeditor.utility.overseers.StaticController;
 
 @Log4j2
 public final class SaveActionUtilities {
 
     private SaveActionUtilities() {
+    }
+
+    static void indexSavedFile(Path path, String type, DocumentType documentType, Object document) {
+        IndexScannerTask.IndexOutcome outcome = IndexScannerTask.indexSavedFile(path, type);
+        var manager = StaticController.getLayerManager();
+        if (manager != null) manager.recordIndexOutcome(document, documentType, path, outcome);
+        if (outcome == IndexScannerTask.IndexOutcome.FAILED) {
+            ToastManager.show("Saved " + path.getFileName() + ", but updating the database index failed",
+                    ToastManager.ToastLevel.WARNING);
+        }
     }
 
     @SuppressWarnings("unchecked")

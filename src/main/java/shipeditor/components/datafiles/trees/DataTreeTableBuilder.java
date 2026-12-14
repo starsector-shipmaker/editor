@@ -45,10 +45,14 @@ public class DataTreeTableBuilder {
                 if (column == 1) {
                     String property = (String) model.getValueAt(row, 0);
                     String newValue = (String) model.getValueAt(row, 1);
+                    String oldValue = data.get(property);
+                    if (!java.util.Objects.equals(oldValue, newValue) && csvEntry != null) {
+                        var manager = shipeditor.utility.overseers.StaticController.getLayerManager();
+                        if (manager != null) manager.markCsvUnsaved(csvEntry);
+                    }
                     // Detect ID column change and fire sync event
                     String cleanProperty = property.replace("\uFEFF", "").trim();
                     if ("id".equalsIgnoreCase(cleanProperty) && csvEntry != null) {
-                        String oldValue = data.get(property);
                         if (oldValue != null && !oldValue.equals(newValue)) {
                             data.put(property, newValue);
                             EventBus.publish(

@@ -192,6 +192,10 @@ public final class PrimaryWindow extends JFrame {
                     }
                 }
                 java.util.List<String> remainingUnsaved = layerManager.getUnsavedLayerNames(layer -> !(layer instanceof ShipLayer));
+                for (var entry : layerManager.getDirtyCsvEntries()) {
+                    String name = entry.getTableFilePath().toString();
+                    if (!remainingUnsaved.contains(name)) remainingUnsaved.add(name);
+                }
                 if (!remainingUnsaved.isEmpty()) {
                     String message = "You have unsaved changes in the following layers:\n\n- "
                             + String.join("\n- ", remainingUnsaved)

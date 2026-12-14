@@ -424,6 +424,13 @@ public final class SaveCoordinator {
                 items.addAll(collectSaveItems(plan));
             }
         }
+        java.util.Set<Path> csvPaths = new java.util.LinkedHashSet<>();
+        for (var entry : layerManager.getDirtyCsvEntries()) {
+            Path path = entry.getTableFilePath();
+            if (path != null && csvPaths.add(path.toAbsolutePath().normalize())) {
+                items.add(new SaveItem("table " + path.getFileName(), path.getParent(), false));
+            }
+        }
         log.debug("Save all: {} ship plans, {} files described", plans.size(), items.size());
         if (!items.isEmpty() && !DialogHelper.confirmSaveSummary(formatSummary(items))) {
             log.debug("Save all cancelled at summary dialog");
@@ -446,6 +453,11 @@ public final class SaveCoordinator {
                 EventBus.publish(new ProjectileSaveQueued(projectileLayer));
             }
         }
+        for (var entry : layerManager.getDirtyCsvEntries()) {
+            EventBus.publish(new shipeditor.communication.events.files.FileEvents.CSVSaveQueued(entry));
+            if (layerManager.getDirtyCsvEntries().contains(entry)) return;
+        }
+        layerManager.retryFailedIndexes();
     }
 
     /** Saves all unsaved data belonging to one layer, stopping when a save is cancelled or fails. */

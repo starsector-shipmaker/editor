@@ -102,7 +102,8 @@ final class SaveHullAction {
                 SaveActionUtilities.mergeUnrecognizedProperties(result, toSerialize.getUnrecognizedProperties(), HullSpecFile.class);
                 toSerialize.setFilePath(result.toPath());
                 objectMapper.writeValue(result, toSerialize);
-                shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(result.toPath(), StringConstants.SHIP_TYPE);
+                SaveActionUtilities.indexSavedFile(result.toPath(), StringConstants.SHIP_TYPE,
+                        shipeditor.representation.DocumentChangeManager.DocumentType.HULL, shipLayer);
                 GameDataRepository.putSpec(toSerialize);
                 ShipCSVEntry csvEntry = GameDataRepository.retrieveShipCSVEntryByID(toSerialize.getHullId());
                 if (csvEntry != null) {

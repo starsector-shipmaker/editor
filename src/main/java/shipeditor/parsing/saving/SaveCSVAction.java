@@ -131,6 +131,8 @@ public class SaveCSVAction {
                     Files.move(tempPath, path, StandardCopyOption.REPLACE_EXISTING);
                 }
                 DatabaseQueryService.clearCsvCache();
+                var layerManager = shipeditor.utility.overseers.StaticController.getLayerManager();
+                if (layerManager != null) layerManager.markCsvSaved(entry);
                 log.info("Saved CSV to {}", targetFile);
             } finally {
                 try {

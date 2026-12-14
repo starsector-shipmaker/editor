@@ -14,7 +14,6 @@ import shipeditor.components.viewer.entities.weapon.WeaponSlotOverride;
 import shipeditor.components.viewer.layers.ship.data.ShipSkin;
 import shipeditor.parsing.FileUtilities;
 import shipeditor.parsing.JsonProcessor;
-import shipeditor.parsing.loading.IndexScannerTask;
 import shipeditor.parsing.loading.JsonSpecLoader;
 import shipeditor.persistence.SettingsManager;
 import shipeditor.representation.GameDataRepository;
@@ -65,7 +64,8 @@ public final class SaveSkinAction {
                     }
                 }
             }
-            IndexScannerTask.indexSavedFile(target, StringConstants.SKIN_TYPE);
+            SaveActionUtilities.indexSavedFile(target, StringConstants.SKIN_TYPE,
+                    shipeditor.representation.DocumentChangeManager.DocumentType.SKIN, skin);
             log.info("Saved skin to {}", target);
             return true;
         } catch (IOException e) {

@@ -77,10 +77,10 @@ public final class DialogHelper {
         if (!shipeditor.parsing.saving.SaveCoordinator.commitFocusedEditor()) {
             return false;
         }
-        if (!(layer instanceof ShipLayer shipLayer) || !manager.isLayerDirty(layer)) {
+        if (!manager.isLayerDirty(layer)) {
             return true;
         }
-        manager.setActiveLayer(shipLayer);
+        manager.setActiveLayer(layer);
         Object[] options = {"Save All", "Don't Save", "Cancel"};
         int choice = JOptionPane.showOptionDialog(
                 shipeditor.PrimaryWindow.getInstance(),
@@ -88,7 +88,11 @@ public final class DialogHelper {
                 "Unsaved Changes", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                 null, options, options[0]);
         if (choice == 0) {
-            return shipeditor.parsing.saving.SaveCoordinator.saveAllForLayer(shipLayer);
+            if (layer instanceof ShipLayer shipLayer) {
+                return shipeditor.parsing.saving.SaveCoordinator.saveAllForLayer(shipLayer);
+            }
+            shipeditor.parsing.saving.SaveCoordinator.saveLayer(layer);
+            return !manager.isLayerDirty(layer);
         }
         return choice == 1;
     }

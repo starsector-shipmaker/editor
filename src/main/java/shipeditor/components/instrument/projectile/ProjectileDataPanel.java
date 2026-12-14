@@ -79,12 +79,15 @@ public class ProjectileDataPanel extends AbstractProjectilePropertiesPanel {
                     if (!java.util.Objects.equals(getter.apply(spec), text)) {
                         log.debug("Committing projectile spec property {} = {}", labelKey, text);
                         setter.accept(spec, text);
+                        var manager = shipeditor.utility.overseers.StaticController.getLayerManager();
+                        if (manager != null) manager.markUnsaved(cachedLayer, "projectile");
                         EventBus.publish(new shipeditor.communication.events.components.ComponentEvents.LayerTabUpdated(cachedLayer));
                         processChange();
                     }
                 }
             }
         });
+        shipeditor.components.instrument.weapon.WeaponFirePanelUtilities.commitOnFocusLoss(editor);
 
         ComponentUtilities.addLabelAndComponent(this, label, editor, row);
         return editor;

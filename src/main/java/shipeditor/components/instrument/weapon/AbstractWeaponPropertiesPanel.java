@@ -21,6 +21,8 @@ public abstract class AbstractWeaponPropertiesPanel extends AbstractDataProperti
     protected void processChange() {
         if (cachedLayer != null) {
             log.debug("Weapon property changed for layer {}", cachedLayer);
+            var manager = StaticController.getLayerManager();
+            if (manager != null) manager.markUnsaved(cachedLayer, "weapon");
             EventBus.publish(new LayerTabUpdated(cachedLayer));
             StaticController.getScheduler().queueViewerRepaint();
         }

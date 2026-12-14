@@ -140,6 +140,7 @@ class WeaponOffsetsPanel extends JPanel {
                 }
             }
         });
+        WeaponFirePanelUtilities.commitOnFocusLoss(visualRecoilEditor);
         ComponentUtilities.addLabelAndComponent(infoPanel, new JLabel(StringManager.getString("VISUAL_RECOIL")), visualRecoilEditor, row++);
 
         separateRecoilCheckbox = new JCheckBox(StringManager.getString("SEPARATE_RECOIL_FOR_LINKED_BARRELS"));
@@ -167,6 +168,8 @@ class WeaponOffsetsPanel extends JPanel {
 
     private void processChange() {
         if (cachedLayer != null) {
+            var manager = StaticController.getLayerManager();
+            if (manager != null) manager.markUnsaved(cachedLayer, "weapon");
             EventBus.publish(new LayerTabUpdated(cachedLayer));
             StaticController.getScheduler().queueViewerRepaint();
         }
@@ -268,7 +271,7 @@ class WeaponOffsetsPanel extends JPanel {
     /**
      * Simple table model for displaying/editing offset point positions and angles.
      */
-    private static class OffsetsTableModel extends AbstractTableModel {
+    private class OffsetsTableModel extends AbstractTableModel {
 
         private static final String[] COLUMN_NAMES = {"#", "X", "Y", "Angle"};
         private List<OffsetPoint> offsetPoints = new ArrayList<>();
@@ -330,6 +333,7 @@ class WeaponOffsetsPanel extends JPanel {
                 default -> {}
             }
             fireTableCellUpdated(rowIndex, columnIndex);
+            processChange();
         }
 
     }

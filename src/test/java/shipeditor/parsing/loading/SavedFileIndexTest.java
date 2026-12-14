@@ -48,6 +48,29 @@ class SavedFileIndexTest {
             assertNotNull(indexedVariant);
             assertEquals("yeoman_combat", indexedVariant.getEntityId());
             assertEquals("yeoman2", indexedVariant.getMetadataJson());
+
+            Path skin = directory.resolve("yeoman.skin");
+            Files.writeString(skin, "{\"skinHullId\":\"yeoman_skin\",\"baseHullId\":\"yeoman2\"}");
+            IndexScannerTask.indexSavedFileForMod(skin, StringConstants.SKIN_TYPE, "test-mod");
+            IndexedFile indexedSkin = DatabaseQueryService.getFileByPath(skin.toString());
+            assertNotNull(indexedSkin);
+            assertEquals("yeoman_skin", indexedSkin.getEntityId());
+            assertEquals("yeoman2", indexedSkin.getMetadataJson());
+
+            Path weapon = directory.resolve("cannon.wpn");
+            Files.writeString(weapon, "{\"id\":\"cannon\",\"turretSprite\":\"graphics/cannon.png\"}");
+            IndexScannerTask.indexSavedFileForMod(weapon, StringConstants.WEAPON_TYPE, "test-mod");
+            IndexedFile indexedWeapon = DatabaseQueryService.getFileByPath(weapon.toString());
+            assertNotNull(indexedWeapon);
+            assertEquals("cannon", indexedWeapon.getEntityId());
+            assertEquals("graphics/cannon.png", indexedWeapon.getSpritePath());
+
+            Path projectile = directory.resolve("shot.proj");
+            Files.writeString(projectile, "{\"id\":\"shot\"}");
+            IndexScannerTask.indexSavedFileForMod(projectile, StringConstants.PROJECTILE_TYPE, "test-mod");
+            IndexedFile indexedProjectile = DatabaseQueryService.getFileByPath(projectile.toString());
+            assertNotNull(indexedProjectile);
+            assertEquals("shot", indexedProjectile.getEntityId());
         } finally {
             DatabaseManager.deleteDatabase();
             databasePath.set(null, null);

@@ -68,7 +68,7 @@ public class PreferencesDialog extends JDialog {
 
         this.add(tabbedPane, BorderLayout.CENTER);
 
-        JPanel bottomPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 10, 8));
+        JPanel bottomPanel = new JPanel(new BorderLayout(10, 0));
         bottomPanel.setBorder(new CompoundBorder(
                 new LineBorder(Themes.getBorderColor(), 1, true),
                 new EmptyBorder(4, 8, 4, 8)
@@ -78,7 +78,10 @@ public class PreferencesDialog extends JDialog {
                 FontIcon.of(BoxiconsRegular.CHECK, 16, Themes.getIconColor()));
         closeButton.setPreferredSize(new Dimension(100, 30));
         closeButton.addActionListener(e -> this.dispose());
-        bottomPanel.add(closeButton);
+        JLabel savedNotice = new JLabel("Changes are saved automatically.");
+        savedNotice.setForeground(Themes.getDisabledTextColor());
+        bottomPanel.add(savedNotice, BorderLayout.CENTER);
+        bottomPanel.add(closeButton, BorderLayout.EAST);
         this.add(bottomPanel, BorderLayout.SOUTH);
     }
 
@@ -120,6 +123,12 @@ public class PreferencesDialog extends JDialog {
         openModSelectionBtn.setAlignmentX(Component.LEFT_ALIGNMENT);
         openModSelectionBtn.setToolTipText(StringManager.getString("OPEN_THE_MOD_SELECTION_DIALOG_TO_CHANGE_INDEXED_MODS"));
         openModSelectionBtn.addActionListener(e -> {
+            if (shipeditor.parsing.loading.FileLoading.isLoadingInProgress()) {
+                javax.swing.JOptionPane.showMessageDialog(this,
+                        StringManager.getString("CANNOT_MODIFY_MOD_SELECTION_WHILE_DATA_I_MSG"),
+                        StringManager.getString("LOADING_IN_PROGRESS_TITLE"), javax.swing.JOptionPane.WARNING_MESSAGE);
+                return;
+            }
             shipeditor.components.dialogs.ModSelectionDialog dialog =
                     new shipeditor.components.dialogs.ModSelectionDialog(
                             (Frame) javax.swing.SwingUtilities.getWindowAncestor(this)

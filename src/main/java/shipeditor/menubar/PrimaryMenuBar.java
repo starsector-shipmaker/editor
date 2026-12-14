@@ -17,13 +17,16 @@ import java.awt.event.KeyEvent;
 @Log4j2
 public final class PrimaryMenuBar extends JMenuBar {
 
+    private JDialog helpDialog;
+    private JDialog logsDialog;
+
     public PrimaryMenuBar() {
         this.add(PrimaryMenuBar.createFileMenu());
         this.add(PrimaryMenuBar.createEditMenu());
         this.add(PrimaryMenuBar.createViewMenu());
         this.add(PrimaryMenuBar.createLayerMenu());
         this.add(PrimaryMenuBar.createDataMenu());
-        this.add(PrimaryMenuBar.createHelpMenu());
+        this.add(this.createHelpMenu());
     }
 
     private static JMenu createFileMenu() {
@@ -56,33 +59,39 @@ public final class PrimaryMenuBar extends JMenuBar {
         return dataMenu;
     }
 
-    private static JMenu createHelpMenu() {
+    private JMenu createHelpMenu() {
         JMenu helpMenu = new JMenu(StringManager.getString("HELP"));
         
         JMenuItem helpItem = new JMenuItem(StringManager.getString("HELP"));
         helpItem.setIcon(FontIcon.of(BoxiconsRegular.HELP_CIRCLE, 16, Themes.getIconColor()));
         helpItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F1, 0));
         helpItem.addActionListener(e -> {
-            JDialog dialog = new JDialog(shipeditor.PrimaryWindow.getInstance());
-            dialog.setTitle(StringManager.getString("HELP"));
-            dialog.setModal(false);
-            dialog.setSize(900, 650);
-            dialog.setLocationRelativeTo(shipeditor.PrimaryWindow.getInstance());
-            dialog.add(new shipeditor.components.help.HelpMainPanel());
-            dialog.setVisible(true);
+            if (helpDialog == null || !helpDialog.isDisplayable()) {
+                helpDialog = new JDialog(shipeditor.PrimaryWindow.getInstance());
+                helpDialog.setTitle(StringManager.getString("HELP"));
+                helpDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+                helpDialog.setSize(900, 650);
+                helpDialog.setLocationRelativeTo(shipeditor.PrimaryWindow.getInstance());
+                helpDialog.add(new shipeditor.components.help.HelpMainPanel());
+            }
+            helpDialog.setVisible(true);
+            helpDialog.toFront();
         });
         helpMenu.add(helpItem);
         
         JMenuItem logsItem = new JMenuItem(StringManager.getString("LOGS"));
         logsItem.setIcon(FontIcon.of(BoxiconsRegular.FILE_BLANK, 16, Themes.getIconColor()));
         logsItem.addActionListener(e -> {
-            JDialog dialog = new JDialog();
-            dialog.setTitle(StringManager.getString("LOGS"));
-            dialog.setModal(false);
-            dialog.setSize(800, 300);
-            dialog.setLocationRelativeTo(null);
-            dialog.add(new shipeditor.components.logging.LogsPanel());
-            dialog.setVisible(true);
+            if (logsDialog == null || !logsDialog.isDisplayable()) {
+                logsDialog = new JDialog(shipeditor.PrimaryWindow.getInstance());
+                logsDialog.setTitle(StringManager.getString("LOGS"));
+                logsDialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+                logsDialog.setSize(800, 300);
+                logsDialog.setLocationRelativeTo(shipeditor.PrimaryWindow.getInstance());
+                logsDialog.add(new shipeditor.components.logging.LogsPanel());
+            }
+            logsDialog.setVisible(true);
+            logsDialog.toFront();
         });
         helpMenu.add(logsItem);
 

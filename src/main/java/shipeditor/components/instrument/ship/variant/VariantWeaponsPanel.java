@@ -265,13 +265,20 @@ public class VariantWeaponsPanel extends AbstractVariantPanel {
         weaponsTree.clearRoot();
         northPanel.removeAll();
         emptyBanner.refresh(selected);
+        cachedSelectedSlot = null;
 
         if (!(selected instanceof ShipLayer checkedLayer)) {
+            this.refreshSlotPanel();
+            this.revalidate();
+            this.repaint();
             return;
         }
 
         ShipHull shipHull = checkedLayer.getHull();
         if (shipHull == null) {
+            this.refreshSlotPanel();
+            this.revalidate();
+            this.repaint();
             return;
         }
         ShipPainter painter = checkedLayer.getPainter();
@@ -326,7 +333,15 @@ public class VariantWeaponsPanel extends AbstractVariantPanel {
             JButton clearAllButton = new JButton("Clear All",
                     FontIcon.of(BoxiconsRegular.TRASH, 15, Themes.getIconColor()));
             clearAllButton.setMargin(new Insets(2, 4, 2, 4));
-            clearAllButton.setEnabled(!allFittedWeaponsList.isEmpty());
+            boolean hasRemovableWeapons = false;
+            for (InstalledFeature feature : allFittedWeaponsList) {
+                if (feature != null && !feature.isContainedInBuiltIns()) {
+                    hasRemovableWeapons = true;
+                    break;
+                }
+            }
+            clearAllButton.setEnabled(hasRemovableWeapons);
+            clearAllButton.setToolTipText("Remove all fitted weapons (built-in weapons are kept)");
             clearAllButton.addActionListener(e -> {
                 for (FittedWeaponGroup group : activeVariant.getWeaponGroups()) {
                     Map<String, InstalledFeature> weaponsCopy = new LinkedHashMap<>(group.getWeapons());

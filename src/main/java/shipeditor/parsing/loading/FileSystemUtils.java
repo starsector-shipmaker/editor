@@ -147,7 +147,7 @@ public final class FileSystemUtils {
             Path filePathName = filePath.getFileName();
             String missingName = filePathName != null ? filePathName.toString() : filePath.toString();
             if (REPORTED_MISSING_PATHS.add(filePath.toString())) {
-                log.warn(StringManager.getString("FETCH_DATA_FILE_FAILED"), missingName);
+                log.warn("Data file not found: {} (package: {})", filePath, packageFolderPath);
             } else {
                 log.debug(StringManager.getString("FETCH_DATA_FILE_FAILED"), missingName);
             }

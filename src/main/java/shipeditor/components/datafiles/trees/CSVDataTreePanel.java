@@ -45,11 +45,6 @@ public abstract class CSVDataTreePanel<T extends CSVEntry> extends DataTreePanel
         return null;
     }
 
-    @Override
-    protected JPanel createTopPanel() {
-        return new JPanel();
-    }
-
     protected abstract Map<String, T> getRepository();
 
     protected abstract Map<Path, List<T>> getPackageList();

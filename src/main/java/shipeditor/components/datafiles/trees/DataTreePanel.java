@@ -148,7 +148,7 @@ public abstract class DataTreePanel extends JPanel {
     }
 
     protected JPanel createTopPanel() {
-        return new JPanel();
+        return null;
     }
 
     void expandAllNodes() {

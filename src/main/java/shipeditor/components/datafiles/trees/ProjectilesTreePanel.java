@@ -121,11 +121,6 @@ public class ProjectilesTreePanel extends DataTreePanel {
     }
 
     @Override
-    protected JPanel createTopPanel() {
-        return null;
-    }
-
-    @Override
     protected String getTooltipForEntry(Object entry) {
         if (entry instanceof shipeditor.persistence.database.IndexedFile proj) {
             return "<html><b>" + proj.getEntityId() + "</b><br>(Double-click to load sprite)</html>";

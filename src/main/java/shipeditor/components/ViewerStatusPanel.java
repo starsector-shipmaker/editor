@@ -22,7 +22,6 @@ import shipeditor.components.viewer.layers.LayerPainter;
 import shipeditor.components.viewer.layers.ViewerLayer;
 import shipeditor.components.viewer.layers.ship.ShipPainter;
 import shipeditor.utility.Utility;
-import shipeditor.utility.components.MouseoverLabelListener;
 import shipeditor.utility.UtilityEnums.IncrementType;
 import shipeditor.utility.components.widgets.Spinners;
 import shipeditor.utility.graphics.Sprite;
@@ -34,6 +33,7 @@ import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.ButtonGroup;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -68,7 +68,7 @@ final class ViewerStatusPanel extends JPanel {
 
     private JLabel dimensions;
 
-    private JLabel cursorCoords;
+    private JButton cursorCoords;
 
     private SpinnerNumberModel zoomModel;
 
@@ -136,6 +136,7 @@ final class ViewerStatusPanel extends JPanel {
         SpinnerNumberModel linkageSpinnerModel = new SpinnerNumberModel(1,
                 linkageSpinnerMin, linkageSpinnerMax, 1);
         JSpinner linkageSpinner = Spinners.createUnaryIntegerWheelable(linkageSpinnerModel);
+        linkageSpinner.setToolTipText(StringManager.getString("DETERMINES_MAXIMUM_DISTANCE_AT_WHICH_MIRRORED_POINTS_LINK_FOR_INTERACTION"));
 
         JLabel toleranceLabel = new JLabel(StringManager.getString("DISTANCE"));
         toleranceLabel.setToolTipText(StringManager.getString("DETERMINES_MAXIMUM_DISTANCE_AT_WHICH_MIRRORED_POINTS_LINK_FOR_INTERACTION"));
@@ -192,13 +193,16 @@ final class ViewerStatusPanel extends JPanel {
 
         this.addSeparator();
 
-        cursorCoords = new JLabel("", SwingConstants.TRAILING);
+        cursorCoords = new JButton();
+        cursorCoords.setHorizontalAlignment(SwingConstants.TRAILING);
+        cursorCoords.setFocusable(true);
         Insets coordsInsets = new Insets(2, 6, 2, 7);
         cursorCoords.setBorder(new FlatLineBorder(coordsInsets, Themes.getBorderColor()));
-        cursorCoords.setToolTipText(StringManager.getString("RIGHT_CLICK_TO_CHANGE_COORDINATE_SYSTEM"));
+        cursorCoords.setToolTipText("Choose coordinate system");
+        cursorCoords.getAccessibleContext().setAccessibleName("Choose coordinate system");
         JPopupMenu coordsMenu = this.createCoordsMenu();
-        cursorCoords.addMouseListener(new MouseoverLabelListener(coordsMenu,
-                cursorCoords));
+        cursorCoords.addActionListener(e -> coordsMenu.show(cursorCoords, 0, cursorCoords.getHeight()));
+        cursorCoords.setComponentPopupMenu(coordsMenu);
         leftsideContainer.add(cursorCoords);
 
         this.addSeparator();
@@ -340,7 +344,11 @@ final class ViewerStatusPanel extends JPanel {
                 }
             } else if (event instanceof LayerWasSelected checked) {
                 ViewerLayer layer = checked.selected();
-                if (layer == null) return;
+                if (layer == null) {
+                    this.setDimensionsLabel(null);
+                    this.updateCursorCoordsLabel();
+                    return;
+                }
                 LayerPainter layerPainter = layer.getPainter();
                 if (layerPainter != null) {
                     BufferedImage layerSprite = layerPainter.getSpriteImage();
@@ -348,6 +356,7 @@ final class ViewerStatusPanel extends JPanel {
                 } else {
                     this.setDimensionsLabel(null);
                 }
+                this.updateCursorCoordsLabel();
             }
         });
     }
@@ -355,10 +364,10 @@ final class ViewerStatusPanel extends JPanel {
     private JRadioButtonMenuItem createCoordsOption(ButtonGroup group,
                                                     CoordsDisplayMode displayMode) {
         JRadioButtonMenuItem menuItem = new JRadioButtonMenuItem(displayMode.getDisplayedText());
+        menuItem.setSelected(StaticController.getCoordsMode() == displayMode);
         menuItem.addActionListener(e -> {
-            menuItem.setSelected(true);
-            this.updateCursorCoordsLabel();
             EventBus.publish(new CoordsModeChanged(displayMode));
+            this.updateCursorCoordsLabel();
             Events.repaintShipView();
         });
         group.add(menuItem);
@@ -379,7 +388,6 @@ final class ViewerStatusPanel extends JPanel {
         popupMenu.add(shipCenterAnchor);
 
         JRadioButtonMenuItem shipCenter = createCoordsOption(group, CoordsDisplayMode.SHIP_CENTER);
-        shipCenter.setSelected(true);
         popupMenu.add(shipCenter);
 
         return popupMenu;
@@ -399,7 +407,7 @@ final class ViewerStatusPanel extends JPanel {
         Point2D cursorPoint = StaticController.getCorrectedCursor();
         LayerPainter selectedLayer = this.viewer.getSelectedLayer();
         if (selectedLayer == null || selectedLayer.isUninitialized()) {
-            cursorCoords.setText(StringManager.getString("COORDS") + CoordinatesFormatter.formatDisplay(cursorPoint));
+            cursorCoords.setText(StringManager.getString("COORDS") + CoordinatesFormatter.formatDisplay(cursorPoint) + " ▾");
             return;
         }
 
@@ -413,7 +421,7 @@ final class ViewerStatusPanel extends JPanel {
 
         Point2D cursor = Utility.getPointCoordinatesForDisplay(cursorPoint, selectedLayer, displayMode);
         
-        cursorCoords.setText(StringManager.getString("COORDS") + CoordinatesFormatter.formatDisplay(cursor));
+        cursorCoords.setText(StringManager.getString("COORDS") + CoordinatesFormatter.formatDisplay(cursor) + " ▾");
     }
 
     private void setZoomLevel(double newZoom) {

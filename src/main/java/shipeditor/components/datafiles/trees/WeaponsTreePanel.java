@@ -235,6 +235,7 @@ public class WeaponsTreePanel extends DataTreePanel {
 
     private JTextField getTextField() {
         JTextField searchField = new JTextField();
+        searchField.putClientProperty("JTextField.placeholderText", "Filter weapons...");
         searchField.setToolTipText(StringManager.getString("INPUT_IS_CHECKED_AGAINST_DISPLAYED_FILENAME_AND_WEAPON_ID_AS_A_SUBSTRING"));
         javax.swing.Timer timer = new javax.swing.Timer(300, e -> {
             WeaponFilterPanel.setCurrentTextFilter(searchField.getText());
@@ -250,7 +251,12 @@ public class WeaponsTreePanel extends DataTreePanel {
     protected JPanel createTopPanel() {
         JPanel topPanel = new JPanel();
         JCheckBox expandNodes = new JCheckBox(StringManager.getString("AUTO_EXPAND_NODES"));
-        expandNodes.addActionListener(e -> this.autoExpandNodes = expandNodes.isSelected());
+        expandNodes.addActionListener(e -> {
+            this.autoExpandNodes = expandNodes.isSelected();
+            if (this.autoExpandNodes && this.getTree() != null) {
+                this.expandAllNodes();
+            }
+        });
         topPanel.add(expandNodes);
         return topPanel;
     }

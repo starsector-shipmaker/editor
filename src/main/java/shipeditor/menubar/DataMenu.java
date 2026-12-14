@@ -34,9 +34,6 @@ class DataMenu extends JMenu {
         reloadAllGameData.setIcon(FontIcon.of(BoxiconsRegular.REFRESH, 16, Themes.getIconColor()));
         reloadAllGameData.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_F5, 0));
         reloadAllGameData.addActionListener(event -> FileLoading.loadGameData());
-        if (FileLoading.isLoadingInProgress()) {
-            reloadAllGameData.setEnabled(false);
-        }
         this.add(reloadAllGameData);
 
         JMenuItem reindexData = new JMenuItem(StringManager.getString("RE_INDEX_MOD_FOLDERS_RELOAD"));
@@ -50,9 +47,6 @@ class DataMenu extends JMenu {
             }
             FileLoading.forceReindexAndLoadGameData();
         });
-        if (FileLoading.isLoadingInProgress()) {
-            reindexData.setEnabled(false);
-        }
         this.add(reindexData);
 
         this.addSeparator();
@@ -73,6 +67,31 @@ class DataMenu extends JMenu {
             }
         });
         this.add(selectMods);
+
+        boolean available = !FileLoading.isLoadingInProgress();
+        reloadAllGameData.setEnabled(available);
+        reindexData.setEnabled(available);
+        selectMods.setEnabled(available);
+        shipeditor.communication.EventBus.subscribe(this,
+                shipeditor.communication.events.components.ComponentEvents.LoadingActionFired.class, event -> {
+                    boolean enabled = !event.started();
+                    reloadAllGameData.setEnabled(enabled);
+                    reindexData.setEnabled(enabled);
+                    selectMods.setEnabled(enabled);
+                });
+
+        this.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override
+            public void menuSelected(javax.swing.event.MenuEvent event) {
+                boolean available = !FileLoading.isLoadingInProgress();
+                reloadAllGameData.setEnabled(available);
+                reindexData.setEnabled(available);
+                selectMods.setEnabled(available);
+            }
+
+            @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }
+            @Override public void menuCanceled(javax.swing.event.MenuEvent event) { }
+        });
 
         JMenuItem dataFilters = new JMenuItem(StringManager.getString("DATA_FILTERS_1"));
         dataFilters.setIcon(FontIcon.of(BoxiconsRegular.FILTER, 16, Themes.getIconColor()));

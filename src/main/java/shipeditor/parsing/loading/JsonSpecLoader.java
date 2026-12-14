@@ -3,6 +3,7 @@ package shipeditor.parsing.loading;
 import shipeditor.utility.text.StringManager;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JavaType;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.type.TypeFactory;
@@ -113,7 +114,7 @@ public final class JsonSpecLoader {
 
         T dataFile = parseCorrectableJSON(file, dataClass);
         if (dataFile == null) {
-            log.error(StringManager.getString("DATA_FILE_PARSE_FAILED"), file.getName());
+            log.debug(StringManager.getString("DATA_FILE_PARSE_FAILED"), file.getName());
             if (SettingsManager.areFileErrorPopupsEnabled()) {
                 Errors.showFileError(StringManager.getString("DATA_FILE_PARSE_EXCEPTION") + file, new Exception("Failed to parse correctable JSON"));
             }
@@ -142,10 +143,26 @@ public final class JsonSpecLoader {
 
         String content = JsonProcessor.straightenMalformed(file);
         if (content == null || content.trim().isEmpty()) {
+            log.error("Data file contains no readable JSON: {}", file.getAbsolutePath());
             return null;
         }
         try (JsonParser parser = objectMapper.createParser(content)) {
             result = objectMapper.readValue(parser, targetType);
+        } catch (JsonProcessingException e) {
+            JsonProcessingException detail = e;
+            Throwable cause = e.getCause();
+            while (cause != null) {
+                if (cause instanceof JsonProcessingException jsonCause) {
+                    detail = jsonCause;
+                }
+                cause = cause.getCause();
+            }
+            var location = detail.getLocation();
+            log.error("Unable to parse {} at processed line {}, column {}: {}", file.getAbsolutePath(),
+                    location != null ? location.getLineNr() : -1,
+                    location != null ? location.getColumnNr() : -1, detail.getOriginalMessage());
+            log.debug("JSON parsing failure for {}", file, e);
+            result = null;
         } catch (IOException e) {
             log.error(StringManager.getString("CORRECTED_JSON_PARSE_FAILED"), file.getName(), e);
             result = null;

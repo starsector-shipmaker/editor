@@ -5,12 +5,16 @@ import shipeditor.utility.components.UIConstants;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import javax.swing.JTree;
+import javax.swing.KeyStroke;
+import javax.swing.AbstractAction;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreeNode;
 import javax.swing.tree.TreePath;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
@@ -35,6 +39,8 @@ public class DataTreeSearchController {
         JPanel searchContainer = new JPanel(new GridBagLayout());
         searchContainer.setBorder(UIConstants.EMPTY_BORDER);
         searchField = new JTextField();
+        searchField.putClientProperty("JTextField.placeholderText", "Find in tree...");
+        searchField.setToolTipText("Find entries by name. Press Enter for the next match, Shift+Enter for the previous match, or Escape to clear.");
         // Set the constraints for the search field.
         GridBagConstraints gridBagConstraints = new GridBagConstraints();
         gridBagConstraints.fill = GridBagConstraints.HORIZONTAL;
@@ -46,19 +52,28 @@ public class DataTreeSearchController {
         javax.swing.Timer timer = new javax.swing.Timer(300, e -> {
             String query = searchField.getText();
             if (query.isEmpty()) {
-                tree.clearSelection();
                 return;
             }
             List<DefaultMutableTreeNode> nodes = getMatchingNodes(query);
             if (!nodes.isEmpty()) {
-                selectMatchedNodes(nodes);
-            } else {
-                tree.clearSelection();
+                selectNode(nodes.get(0));
             }
         });
         timer.setRepeats(false);
         
         searchField.getDocument().addDocumentListener(new TimerRestartListener(timer));
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "nextMatch");
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, KeyEvent.SHIFT_DOWN_MASK), "previousMatch");
+        searchField.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "clearSearch");
+        searchField.getActionMap().put("nextMatch", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { timer.stop(); selectRelativeMatch(1); }
+        });
+        searchField.getActionMap().put("previousMatch", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { timer.stop(); selectRelativeMatch(-1); }
+        });
+        searchField.getActionMap().put("clearSearch", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent e) { searchField.setText(""); }
+        });
         
         return searchContainer;
     }
@@ -72,6 +87,7 @@ public class DataTreeSearchController {
         return stream
                 .filter(node -> node instanceof DefaultMutableTreeNode)
                 .map(node -> (DefaultMutableTreeNode) node)
+                .filter(node -> node != rootNode)
                 .filter(node -> {
                     Object userObject = node.getUserObject();
                     if (userObject == null) return false;
@@ -81,12 +97,23 @@ public class DataTreeSearchController {
                 .collect(Collectors.toList());
     }
 
-    private void selectMatchedNodes(List<DefaultMutableTreeNode> nodes) {
-        TreePath[] paths = nodes.stream()
-                .map(node -> new TreePath(node.getPath()))
-                .toArray(TreePath[]::new);
-        tree.setSelectionPaths(paths);
-        tree.scrollPathToVisible(paths[0]);
+    private void selectRelativeMatch(int direction) {
+        String query = searchField.getText();
+        if (query.isEmpty()) return;
+        List<DefaultMutableTreeNode> nodes = getMatchingNodes(query);
+        if (nodes.isEmpty()) return;
+        TreePath current = tree.getSelectionPath();
+        Object selected = current != null ? current.getLastPathComponent() : null;
+        int index = nodes.indexOf(selected);
+        int next = index < 0 ? (direction > 0 ? 0 : nodes.size() - 1)
+                : Math.floorMod(index + direction, nodes.size());
+        selectNode(nodes.get(next));
+    }
+
+    private void selectNode(DefaultMutableTreeNode node) {
+        TreePath path = new TreePath(node.getPath());
+        tree.setSelectionPath(path);
+        tree.scrollPathToVisible(path);
     }
 
     private static class TimerRestartListener implements javax.swing.event.DocumentListener {

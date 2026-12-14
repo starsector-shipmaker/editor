@@ -188,11 +188,18 @@ public final class UndoOverseer {
 
     public static void adjustPointEditsOffset(BaseWorldPoint point, Point2D offset) {
         var allEdits = UndoOverseer.getAllEdits();
-        allEdits.forEach(edit -> {
-            if (edit instanceof PointDragEdit dragEdit && dragEdit.getPoint() == point)  {
-                dragEdit.adjustPositionOffset(offset);
+        allEdits.forEach(edit -> adjustPointEditOffset(edit, point, offset));
+    }
+
+    private static void adjustPointEditOffset(Edit edit, BaseWorldPoint point, Point2D offset) {
+        if (edit instanceof PointDragEdit dragEdit && dragEdit.getPoint() == point) {
+            dragEdit.adjustPositionOffset(offset);
+        }
+        if (edit instanceof AbstractEdit parentEdit) {
+            for (Edit subEdit : parentEdit.getSubEdits()) {
+                adjustPointEditOffset(subEdit, point, offset);
             }
-        });
+        }
     }
 
     public static void finishAllEdits() {

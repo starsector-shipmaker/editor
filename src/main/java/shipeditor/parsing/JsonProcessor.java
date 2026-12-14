@@ -60,6 +60,30 @@ public final class JsonProcessor {
                 continue;
             }
 
+            if (c == '/' && i + 1 < len && input.charAt(i + 1) == '/') {
+                i += 2;
+                while (i < len && input.charAt(i) != '\n' && input.charAt(i) != '\r') {
+                    i++;
+                }
+                continue;
+            }
+
+            if (c == '/' && i + 1 < len && input.charAt(i + 1) == '*') {
+                i += 2;
+                // A comment is whitespace: preserve separation between adjacent tokens.
+                sb.append(' ');
+                while (i < len && !(input.charAt(i) == '*' && i + 1 < len && input.charAt(i + 1) == '/')) {
+                    if (input.charAt(i) == '\n' || input.charAt(i) == '\r') {
+                        sb.append(input.charAt(i));
+                    }
+                    i++;
+                }
+                if (i < len) {
+                    i += 2;
+                }
+                continue;
+            }
+
             // Translate semicolons to commas and skip redundant consecutive commas
             if (c == ';' || c == ',') {
                 int lastIdx = sb.length() - 1;

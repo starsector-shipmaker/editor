@@ -499,7 +499,7 @@ class GameDataParsingIntegrationTest {
 
     @Test
     @EnabledIf("gameDataExists")
-    @DisplayName("Deep validate buffalo_d.skin — skin with leading decimal (.67) and restoreToBaseHull")
+    @DisplayName("Deep validate buffalo_d.skin — skin with leading decimal (.67)")
     void testDeepValidateBuffaloDSkin() throws IOException {
         Path file = SKINS_DIR.resolve("buffalo_d.skin");
         Assumptions.assumeTrue(Files.exists(file), "buffalo_d.skin not found");
@@ -510,8 +510,13 @@ class GameDataParsingIntegrationTest {
         assertEquals("buffalo_d", skin.getSkinHullId());
         assertEquals("Buffalo (D)", skin.getHullName());
 
-        // restoreToBaseHull: true
-        assertTrue(skin.getRestoreToBaseHull());
+        // This optional field differs between game versions.
+        var rawSkin = mapper.readTree(JsonProcessor.straightenMalformedText(Files.readString(file, StandardCharsets.UTF_8)));
+        if (rawSkin.hasNonNull("restoreToBaseHull")) {
+            assertEquals(rawSkin.get("restoreToBaseHull").booleanValue(), skin.getRestoreToBaseHull());
+        } else {
+            assertNull(skin.getRestoreToBaseHull());
+        }
 
         // baseValueMult: .67 (leading decimal, no zero)
         assertNotNull(skin.getBaseValueMult());

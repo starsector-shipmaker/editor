@@ -79,4 +79,21 @@ class JsonProcessorPropertiesTest {
         Assertions.assertEquals("vanguard", tree.get("baseHullId").asText());
         Assertions.assertEquals("vanguard_lp", tree.get("skinHullId").asText());
     }
+
+    @Example
+    void stripsSlashCommentsWithoutChangingQuotedText() throws Exception {
+        String input = """
+                {
+                  // A mod author comment
+                  "spriteName": "graphics/ships/a//b.png", /* a block
+                  comment with punctuation: # , ; */
+                  "description": "quoted \\\"// not a comment\\\"", // trailing comment
+                  "hullId": /* separator */ "test"
+                }
+                """;
+        var tree = FileUtilities.getConfigured().readTree(JsonProcessor.straightenMalformedText(input));
+        Assertions.assertEquals("graphics/ships/a//b.png", tree.get("spriteName").asText());
+        Assertions.assertEquals("quoted \"// not a comment\"", tree.get("description").asText());
+        Assertions.assertEquals("test", tree.get("hullId").asText());
+    }
 }

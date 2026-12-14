@@ -33,9 +33,15 @@ import java.util.stream.Stream;
 @Log4j2
 public final class IndexScannerTask {
 
-    private static final Set<String> VALID_EXTENSIONS = Set.of(
-        "ship", "skin", "wpn", "variant", "proj", "csv", "json"
-    );
+    private static final Set<String> SPEC_EXTENSIONS = Set.of("ship", "skin", "wpn", "variant", "proj");
+    private static final Map<Path, String> DATA_FILE_TARGETS = Map.of(
+            Paths.get("data", StringConstants.HULLS, "ship_data.csv"), StringConstants.SHIP_CSV_TYPE,
+            Paths.get("data", "weapons", "weapon_data.csv"), StringConstants.WEAPON_CSV_TYPE,
+            Paths.get("data", "hullmods", "hull_mods.csv"), StringConstants.HULLMOD_CSV_TYPE,
+            Paths.get("data", "shipsystems", "ship_systems.csv"), StringConstants.SHIPSYSTEM_CSV_TYPE,
+            Paths.get("data", StringConstants.HULLS, "wing_data.csv"), StringConstants.WING_CSV_TYPE,
+            Paths.get("data", StringConstants.CONFIG, "engine_styles.json"), StringConstants.ENGINE_STYLE_JSON_TYPE,
+            Paths.get("data", StringConstants.CONFIG, "hull_styles.json"), StringConstants.HULL_STYLE_JSON_TYPE);
 
     private IndexScannerTask() {
     }
@@ -91,10 +97,6 @@ public final class IndexScannerTask {
         }
     }
 
-    private static boolean isRelevantFileModified(Path path, long dbLastScanned) {
-        return isRelevantFileModified(path, dbLastScanned, VALID_EXTENSIONS);
-    }
-
     /**
      * Checks whether a regular file with one of the given extensions was modified after {@code dbLastScanned}.
      */
@@ -122,11 +124,36 @@ public final class IndexScannerTask {
         return Files.exists(dataPath) && Files.isDirectory(dataPath) ? dataPath : folder;
     }
 
-    private static boolean hasNewerRelevantFile(Path folder, long dbLastScanned) throws IOException {
+    static boolean hasIndexChanges(Path folder, Map<String, DatabaseQueryService.FileInfo> indexed) throws IOException {
         Path walkTarget = resolveDataWalkTarget(folder);
-        log.debug("Checking for files modified after {} under: {}", dbLastScanned, walkTarget);
+        Set<String> remaining = new HashSet<>(indexed.keySet());
+        Set<Path> dataTargets = new HashSet<>();
+        for (Path target : DATA_FILE_TARGETS.keySet()) {
+            dataTargets.add(folder.resolve(target).toAbsolutePath().normalize());
+        }
+        log.debug("Checking indexed files for additions, modifications, and deletions under {}", walkTarget);
         try (Stream<Path> pathStream = Files.walk(walkTarget)) {
-            return pathStream.anyMatch(path -> isRelevantFileModified(path, dbLastScanned));
+            Iterator<Path> paths = pathStream.iterator();
+            while (paths.hasNext()) {
+                Path path = paths.next();
+                if (!Files.isRegularFile(path)) continue;
+                Path absolutePath = path.toAbsolutePath().normalize();
+                String filename = path.getFileName().toString();
+                int dot = filename.lastIndexOf('.');
+                String extension = dot > 0 ? filename.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+                if (!SPEC_EXTENSIONS.contains(extension) && !dataTargets.contains(absolutePath)) continue;
+                String key = absolutePath.toString();
+                DatabaseQueryService.FileInfo info = indexed.get(key);
+                if (info == null || info.lastModified() != path.toFile().lastModified()) return true;
+                remaining.remove(key);
+            }
+        }
+        return !remaining.isEmpty();
+    }
+
+    private static boolean hasIndexChanges(Path folder, String modId) throws IOException, SQLException {
+        try (Connection conn = DatabaseManager.getConnection()) {
+            return hasIndexChanges(folder, DatabaseQueryService.getFilesInfoMap(conn, modId));
         }
     }
 
@@ -210,12 +237,13 @@ public final class IndexScannerTask {
             }
 
             try {
-                if (hasNewerRelevantFile(folder, dbModInfo.lastScanned())) {
-                    log.info("isUpdateNeeded: found newer file in mod folder: {}", folder);
+                if (hasIndexChanges(folder, modId)) {
+                    log.info("isUpdateNeeded: found indexed file changes in mod folder: {}", folder);
                     return true;
                 }
-            } catch (IOException e) {
-                log.warn("Failed to check last modified times for mod folder: {}", folder, e);
+            } catch (IOException | SQLException e) {
+                log.warn("Failed to check indexed files for mod folder: {}", folder, e);
+                return true;
             }
 
             if (hasStaleShipMetadata(modId)) {
@@ -240,10 +268,6 @@ public final class IndexScannerTask {
                 DatabaseQueryService.getFilesByModAndType(modId, StringConstants.SHIP_TYPE);
         if (!modShipFiles.isEmpty()) {
             shipeditor.persistence.database.IndexedFile sample = modShipFiles.get(0);
-            if (sample.getEntityName() != null && sample.getEntityId() != null
-                    && sample.getEntityName().equals(sample.getEntityId())) {
-                return true;
-            }
             if (sample.getMetadataJson() == null) {
                 return true;
             }
@@ -331,9 +355,9 @@ public final class IndexScannerTask {
             boolean needsScan = firstRun || dbModInfo == null || !folder.toAbsolutePath().toString().equals(dbModInfo.folderPath());
             if (!needsScan && dbModInfo != null) {
                 try {
-                    needsScan = hasNewerRelevantFile(folder, dbModInfo.lastScanned());
-                } catch (IOException e) {
-                    log.warn("Failed to check last modified times for mod folder: {}", folder, e);
+                    needsScan = hasIndexChanges(folder, modId);
+                } catch (IOException | SQLException e) {
+                    log.warn("Failed to check indexed files for mod folder: {}", folder, e);
                     needsScan = true;
                 }
             }
@@ -497,17 +521,7 @@ public final class IndexScannerTask {
             List<String> activePaths, Map<String, DatabaseQueryService.FileDbInfo> dbInfoMap) throws SQLException {
 
         // CSV data files
-        Map<Path, String> fileTargets = new LinkedHashMap<>();
-        fileTargets.put(Paths.get("data", StringConstants.HULLS, "ship_data.csv"), StringConstants.SHIP_CSV_TYPE);
-        fileTargets.put(Paths.get("data", "weapons", "weapon_data.csv"), StringConstants.WEAPON_CSV_TYPE);
-        fileTargets.put(Paths.get("data", "hullmods", "hull_mods.csv"), StringConstants.HULLMOD_CSV_TYPE);
-        fileTargets.put(Paths.get("data", "shipsystems", "ship_systems.csv"), StringConstants.SHIPSYSTEM_CSV_TYPE);
-        fileTargets.put(Paths.get("data", StringConstants.HULLS, "wing_data.csv"), StringConstants.WING_CSV_TYPE);
-        // Style JSON config files
-        fileTargets.put(Paths.get("data", StringConstants.CONFIG, "engine_styles.json"), StringConstants.ENGINE_STYLE_JSON_TYPE);
-        fileTargets.put(Paths.get("data", StringConstants.CONFIG, "hull_styles.json"), StringConstants.HULL_STYLE_JSON_TYPE);
-
-        for (Map.Entry<Path, String> entry : fileTargets.entrySet()) {
+        for (Map.Entry<Path, String> entry : DATA_FILE_TARGETS.entrySet()) {
             Path relativePath = entry.getKey();
             String type = entry.getValue();
 

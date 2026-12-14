@@ -59,6 +59,7 @@ final class SaveProjectileAction {
 
                 projectileSpecFile.setProjectileSpecFilePath(result.toPath());
                 objectMapper.writeValue(result, projectileSpecFile);
+                shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(result.toPath(), shipeditor.utility.text.StringConstants.PROJECTILE_TYPE);
                 
                 StaticController.getViewer().getLayerManager().markSaved(projectileLayer, "projectile");
                 ToastManager.show("Saved " + result.getName() + " to " + result, ToastManager.ToastLevel.SUCCESS);

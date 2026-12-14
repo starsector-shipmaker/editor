@@ -68,6 +68,7 @@ final class SaveWeaponAction {
                 SaveActionUtilities.mergeUnrecognizedProperties(result, weaponSpecFile.getUnrecognizedProperties(), WeaponSpecFile.class);
 
                 objectMapper.writeValue(result, weaponSpecFile);
+                shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(result.toPath(), shipeditor.utility.text.StringConstants.WEAPON_TYPE);
                 
                 StaticController.getViewer().getLayerManager().markSaved(weaponLayer, "weapon");
                 ToastManager.show("Saved " + result.getName() + " to " + result, ToastManager.ToastLevel.SUCCESS);

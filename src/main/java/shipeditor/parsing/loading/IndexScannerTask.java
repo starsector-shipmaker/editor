@@ -40,6 +40,57 @@ public final class IndexScannerTask {
     private IndexScannerTask() {
     }
 
+    /** Updates the index immediately after a data file is saved inside a configured mod. */
+    public static void indexSavedFile(Path path, String type) {
+        Path absolutePath = path.toAbsolutePath().normalize();
+        Path modFolder = null;
+        for (Path candidate : SettingsManager.getAllModFolders()) {
+            Path absoluteCandidate = candidate.toAbsolutePath().normalize();
+            if (absolutePath.startsWith(absoluteCandidate)
+                    && (modFolder == null || absoluteCandidate.getNameCount() > modFolder.getNameCount())) {
+                modFolder = absoluteCandidate;
+            }
+        }
+        if (modFolder == null || modFolder.getFileName() == null) {
+            log.debug("Saved file is outside configured mod folders: {}", absolutePath);
+            return;
+        }
+
+        String modId = modFolder.getFileName().toString();
+        DatabaseQueryService.ensureModExists(modId, modId, modFolder.toString());
+        indexSavedFileForMod(absolutePath, type, modId);
+    }
+
+    static void indexSavedFileForMod(Path absolutePath, String type, String modId) {
+        EntityMetadata metadata = extractEntityMetadata(absolutePath.toFile(), type,
+                FileUtilities.getConfigured());
+        String filename = absolutePath.getFileName().toString();
+        String name = metadata.hullName() != null && !metadata.hullName().isBlank()
+                ? metadata.hullName() : filename.replaceFirst("\\.[^.]+$", "");
+        String sql = DatabaseQueryService.UPSERT_INDEXED_FILE_SQL.replace("ON CONFLICT(uuid)",
+                "ON CONFLICT(file_path)");
+        log.debug("Updating saved file index for {} in mod {}", absolutePath, modId);
+        try (Connection conn = DatabaseManager.getConnection();
+             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+            pstmt.setString(1, UUID.randomUUID().toString());
+            pstmt.setString(2, modId);
+            pstmt.setString(3, metadata.id());
+            pstmt.setString(4, name);
+            pstmt.setString(5, type);
+            pstmt.setString(6, filename);
+            pstmt.setString(7, absolutePath.toString());
+            pstmt.setLong(8, absolutePath.toFile().lastModified());
+            pstmt.setString(9, "");
+            pstmt.setString(10, metadata.spritePath());
+            pstmt.setString(11, metadata.designation());
+            pstmt.setString(12, metadata.metaValue() != null ? metadata.metaValue() : "");
+            pstmt.executeUpdate();
+            DatabaseQueryService.clearTypeCache();
+        } catch (SQLException e) {
+            log.error("Failed to index saved file: {}", absolutePath, e);
+        }
+    }
+
     private static boolean isRelevantFileModified(Path path, long dbLastScanned) {
         return isRelevantFileModified(path, dbLastScanned, VALID_EXTENSIONS);
     }

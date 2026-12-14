@@ -175,6 +175,7 @@ public final class SaveVariantAction {
                 SaveActionUtilities.mergeUnrecognizedProperties(result, toSerialize.getUnrecognizedProperties(), VariantFile.class);
                 toSerialize.setVariantFilePath(result.toPath());
                 objectMapper.writeValue(result, toSerialize);
+                shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(result.toPath(), shipeditor.utility.text.StringConstants.VARIANT_TYPE);
                 variant.setVariantFilePath(result.toPath());
                 variant.setLoadedFromFile(true);
                 GameDataRepository.putVariant(toSerialize);
@@ -300,6 +301,7 @@ public final class SaveVariantAction {
             SaveActionUtilities.mergeUnrecognizedProperties(result, toSerialize.getUnrecognizedProperties(), VariantFile.class);
             toSerialize.setVariantFilePath(result.toPath());
             objectMapper.writeValue(result, toSerialize);
+            shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(result.toPath(), shipeditor.utility.text.StringConstants.VARIANT_TYPE);
             copy.setVariantFilePath(result.toPath());
             copy.setLoadedFromFile(true);
             GameDataRepository.putVariant(toSerialize);

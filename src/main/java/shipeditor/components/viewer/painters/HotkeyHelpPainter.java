@@ -106,7 +106,7 @@ public class HotkeyHelpPainter implements OpenGLPainter {
         final String radiusHotkey = "Alter radius: CTRL and move";
         final String pointPositionHotkey = "Move point: LMB and drag";
         final String addPointHotkey = "Add point: SHIFT + LMB";
-        final String angleHotkey = "Alter angle: ALT + LMB and drag";
+        final String angleHotkey = "Alter angle: ALT or Q + LMB and drag";
         switch (current) {
             case COLLISION, SHIELD -> {
                 hints.add(radiusHotkey);
@@ -121,7 +121,7 @@ public class HotkeyHelpPainter implements OpenGLPainter {
                 hints.add(pointPositionHotkey);
             }
             case WEAPON_SLOTS -> {
-                String arcHint = "Alter arc: ALT + RMB and drag";
+                String arcHint = "Alter arc: ALT or Q + RMB and drag";
                 hints.add(angleHotkey);
                 hints.add(arcHint);
                 hints.add(addPointHotkey);
@@ -134,7 +134,7 @@ public class HotkeyHelpPainter implements OpenGLPainter {
                 hints.add(addBay);
             }
             case ENGINES -> {
-                String sizeHint = "Alter size: ALT + RMB and drag";
+                String sizeHint = "Alter size: ALT or Q + RMB and drag";
                 hints.add(angleHotkey);
                 hints.add(sizeHint);
                 hints.add(addPointHotkey);

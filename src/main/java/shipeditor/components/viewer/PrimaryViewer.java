@@ -20,6 +20,7 @@ import shipeditor.communication.events.viewer.layers.LayerEvents.LayerSpriteLoad
 import shipeditor.communication.events.viewer.layers.LayerEvents.ActiveLayerUpdated;
 import shipeditor.communication.events.viewer.layers.LayerEvents.LayerSpriteLoadConfirmed;
 import shipeditor.components.viewer.control.LayerViewerControls;
+import shipeditor.components.viewer.control.AlternativeModifierMouseHandler;
 import shipeditor.components.viewer.control.ViewerControl;
 import shipeditor.components.viewer.layers.LayerManager;
 import shipeditor.components.viewer.layers.LayerPainter;
@@ -179,9 +180,7 @@ public final class PrimaryViewer extends JPanel implements LayerViewer {
         });
 
         viewerControls = LayerViewerControls.create(this);
-        glCanvas.addMouseListener(viewerControls);
-        glCanvas.addMouseMotionListener(viewerControls);
-        glCanvas.addMouseWheelListener(viewerControls);
+        new AlternativeModifierMouseHandler(viewerControls).installOn(glCanvas);
         
         this.initViewerStateListeners();
         this.initLayerListening();

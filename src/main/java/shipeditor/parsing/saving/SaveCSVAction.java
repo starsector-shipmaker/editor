@@ -43,21 +43,14 @@ public class SaveCSVAction {
 
         String rowId = entry.getID();
         String cleanRowId = rowId != null ? rowId.trim() : null;
-        boolean found = false;
-        for (Map<String, String> row : rawData) {
-            String rowIdValue = findRowId(row);
-            if (rowIdValue != null && cleanRowId != null && rowIdValue.trim().equalsIgnoreCase(cleanRowId)) {
-                String rowKey = findRowIdKey(row);
-                row.putAll(entry.getRowData());
-                if (!"id".equals(rowKey) && rowId != null) {
-                    row.put(rowKey, rowId);
-                }
-                found = true;
-                break;
+        Map<String, String> row = findActiveRow(rawData, cleanRowId);
+        if (row != null) {
+            String rowKey = findRowIdKey(row);
+            row.putAll(entry.getRowData());
+            if (!"id".equals(rowKey) && rowId != null) {
+                row.put(rowKey, rowId);
             }
-        }
-        
-        if (!found) {
+        } else {
             log.info("Row with ID {} not found in raw data. Appending as new row.", rowId);
             rawData.add(entry.getRowData());
         }
@@ -147,7 +140,22 @@ public class SaveCSVAction {
         }
     }
 
+    static Map<String, String> findActiveRow(List<Map<String, String>> rows, String id) {
+        if (rows == null || id == null) return null;
+        for (Map<String, String> row : rows) {
+            if (!isActiveDataRow(row)) continue;
+            String rowId = findRowId(row);
+            if (rowId.trim().equalsIgnoreCase(id.trim())) return row;
+        }
+        return null;
+    }
+
     public static String getValidationWarningMessage(List<Map<String, String>> rawData) {
+        return getValidationWarningMessage(rawData, id -> GameDataRepository.retrieveSpecByID(id) != null);
+    }
+
+    static String getValidationWarningMessage(List<Map<String, String>> rawData,
+                                              java.util.function.Predicate<String> hullExists) {
         Set<String> seenIds = new HashSet<>();
         Set<String> duplicateIds = new HashSet<>();
         Set<String> missingHullIds = new HashSet<>();
@@ -155,13 +163,14 @@ public class SaveCSVAction {
         if (rawData == null || rawData.isEmpty()) return null;
 
         for (Map<String, String> row : rawData) {
+            if (!isActiveDataRow(row)) continue;
             String rowIdValue = findRowId(row);
             if (rowIdValue != null && !rowIdValue.trim().isEmpty()) {
                 String cleanId = rowIdValue.trim();
                 if (!seenIds.add(cleanId)) {
                     duplicateIds.add(cleanId);
                 }
-                if (GameDataRepository.retrieveSpecByID(cleanId) == null) {
+                if (!hullExists.test(cleanId)) {
                     missingHullIds.add(cleanId);
                 }
             }
@@ -200,9 +209,25 @@ public class SaveCSVAction {
         return null;
     }
 
+    static boolean isActiveDataRow(Map<String, String> row) {
+        String id = findRowId(row);
+        if (id == null || id.isBlank() || id.trim().startsWith("#")) return false;
+        String name = null;
+        for (Map.Entry<String, String> cell : row.entrySet()) {
+            if (cell.getKey() != null && cell.getKey().replace("\uFEFF", "")
+                    .replace("\u00EF\u00BB\u00BF", "").trim().equalsIgnoreCase("name")) {
+                name = cell.getValue();
+                break;
+            }
+        }
+        if (name != null && name.stripLeading().startsWith("#")) return false;
+        return !(id.trim().equalsIgnoreCase("id") && name != null && name.trim().equalsIgnoreCase("name"));
+    }
+
     public static String findRowId(Map<String, String> row) {
         if (row == null) return null;
         for (Map.Entry<String, String> cell : row.entrySet()) {
+            if (cell.getKey() == null) continue;
             String cleanKey = cell.getKey().replace("\uFEFF", "").replace("\u00EF\u00BB\u00BF", "").trim().toLowerCase(java.util.Locale.ROOT);
             if ("id".equals(cleanKey)) {
                 return cell.getValue();

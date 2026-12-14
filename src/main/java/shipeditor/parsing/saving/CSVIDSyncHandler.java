@@ -113,6 +113,7 @@ public final class CSVIDSyncHandler {
         if (rawData == null) return;
 
         for (Map<String, String> row : rawData) {
+            if (!SaveCSVAction.isActiveDataRow(row)) continue;
             String rowId = SaveCSVAction.findRowId(row);
             if (rowId != null && oldID.equalsIgnoreCase(rowId.trim())) {
                 String key = SaveCSVAction.findRowIdKey(row);

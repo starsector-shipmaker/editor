@@ -187,6 +187,7 @@ public abstract class LayerPropertiesPanel extends JPanel {
                 processChange();
             }
         });
+        WeaponFirePanelUtilities.commitOnFocusLoss(textField);
         return textField;
     }
 

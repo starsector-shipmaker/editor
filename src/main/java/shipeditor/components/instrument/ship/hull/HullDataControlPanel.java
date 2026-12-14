@@ -40,9 +40,12 @@ import java.awt.Color;
 import java.awt.Component;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.nio.file.Path;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Objects;
 import javax.swing.ComboBoxModel;
 import javax.swing.DefaultListCellRenderer;
 import shipeditor.communication.events.components.ComponentEvents.LayerTabUpdated;
@@ -101,15 +104,11 @@ public class HullDataControlPanel extends JPanel {
         hullNameEditor.setToolTipText(StringManager.getString("ENTER_TO_SAVE_CHANGES"));
         hullNameEditor.putClientProperty("JTextField.placeholderText", "Hull name...");
         hullNameEditor.setColumns(10);
-        hullNameEditor.addActionListener(e -> {
-            if (readyForInput) {
-                String currentText = hullNameEditor.getText();
-
-                ShipHull shipHull = cachedLayer.getHull();
-                shipHull.setHullName(currentText);
-
-                EventBus.publish(new LayerTabUpdated(cachedLayer));
-                processChange();
+        hullNameEditor.addActionListener(e -> commitHullName());
+        hullNameEditor.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                commitHullName();
             }
         });
 
@@ -124,22 +123,11 @@ public class HullDataControlPanel extends JPanel {
         hullIDEditor.setToolTipText(StringManager.getString("ENTER_TO_SAVE_CHANGES"));
         hullIDEditor.putClientProperty("JTextField.placeholderText", "Hull ID...");
         hullIDEditor.setColumns(10);
-        hullIDEditor.addActionListener(e -> {
-            if (readyForInput) {
-                String currentText = hullIDEditor.getText();
-
-                ShipHull shipHull = cachedLayer.getHull();
-                String oldID = shipHull.getHullID();
-                shipHull.setHullID(currentText);
-
-                if (!currentText.equals(oldID)) {
-                    var shipEntry = GameDataRepository.retrieveShipCSVEntryByID(oldID);
-                    if (shipEntry != null) {
-                        EventBus.publish(new CSVEntryIDChanged(oldID, currentText, shipEntry));
-                    }
-                }
-
-                processChange();
+        hullIDEditor.addActionListener(e -> commitHullId());
+        hullIDEditor.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                commitHullId();
             }
         });
 
@@ -159,9 +147,10 @@ public class HullDataControlPanel extends JPanel {
 
                 if (cachedLayer != null) {
                     ShipHull shipHull = cachedLayer.getHull();
-                    shipHull.setHullSize(selectedValue);
-
-                    processChange();
+                    if (!Objects.equals(shipHull.getHullSize(), selectedValue)) {
+                        shipHull.setHullSize(selectedValue);
+                        processChange();
+                    }
                 }
             }
         });
@@ -180,8 +169,10 @@ public class HullDataControlPanel extends JPanel {
                 HullStyle selectedValue = (HullStyle) styleSelector.getSelectedItem();
 
                 if (cachedLayer != null) {
-                    cachedLayer.setHullStyle(selectedValue);
-                    processChange();
+                    if (!Objects.equals(cachedLayer.getHull().getHullStyle(), selectedValue)) {
+                        cachedLayer.setHullStyle(selectedValue);
+                        processChange();
+                    }
                 }
             }
         });
@@ -286,10 +277,38 @@ public class HullDataControlPanel extends JPanel {
     }
 
     private void processChange() {
+        var manager = StaticController.getLayerManager();
+        if (manager != null && cachedLayer != null) {
+            manager.markUnsaved(cachedLayer, "hull");
+        }
         this.refreshData(cachedLayer);
         EventScheduler repainter = StaticController.getScheduler();
         repainter.queueViewerRepaint();
         repainter.queueActiveLayerUpdate();
+    }
+
+    private void commitHullName() {
+        if (!readyForInput || cachedLayer == null || cachedLayer.getHull() == null) return;
+        ShipHull hull = cachedLayer.getHull();
+        String text = hullNameEditor.getText();
+        if (Objects.equals(hull.getHullName(), text)) return;
+        hull.setHullName(text);
+        EventBus.publish(new LayerTabUpdated(cachedLayer));
+        processChange();
+    }
+
+    private void commitHullId() {
+        if (!readyForInput || cachedLayer == null || cachedLayer.getHull() == null) return;
+        ShipHull hull = cachedLayer.getHull();
+        String oldId = hull.getHullID();
+        String text = hullIDEditor.getText();
+        if (Objects.equals(oldId, text)) return;
+        hull.setHullID(text);
+        var entry = GameDataRepository.retrieveShipCSVEntryByID(oldId);
+        if (entry != null) {
+            EventBus.publish(new CSVEntryIDChanged(oldId, text, entry));
+        }
+        processChange();
     }
 
     void clearData() {

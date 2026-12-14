@@ -157,7 +157,7 @@ public class VariantChooserPanel extends JPanel {
             }
             var layerManager = shipeditor.utility.overseers.StaticController.getLayerManager();
             if (layerManager != null) {
-                layerManager.markSaved(selectedLayer, "variant");
+                layerManager.markVariantSaved(selectedLayer, variantToRemove);
             }
         });
 
@@ -311,7 +311,7 @@ public class VariantChooserPanel extends JPanel {
         }
         var layerManager = shipeditor.utility.overseers.StaticController.getLayerManager();
         if (layerManager != null) {
-            layerManager.markSaved(selectedLayer, "variant");
+            layerManager.markVariantSaved(selectedLayer, variantToDelete);
         }
     }
 

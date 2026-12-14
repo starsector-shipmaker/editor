@@ -34,6 +34,7 @@ public class WeaponFirePanelUtilities {
                 onChange.run();
             }
         });
+        commitOnFocusLoss(textField);
         return textField;
     }
 
@@ -51,6 +52,7 @@ public class WeaponFirePanelUtilities {
                 }
             }
         });
+        commitOnFocusLoss(textField);
         return textField;
     }
 
@@ -68,7 +70,27 @@ public class WeaponFirePanelUtilities {
                 }
             }
         });
+        commitOnFocusLoss(textField);
         return textField;
+    }
+
+    /** Commits edited values when the user leaves the field as well as on Enter. */
+    public static void commitOnFocusLoss(JTextField field) {
+        field.addFocusListener(new java.awt.event.FocusAdapter() {
+            private String initialValue;
+
+            @Override
+            public void focusGained(java.awt.event.FocusEvent event) {
+                initialValue = field.getText();
+            }
+
+            @Override
+            public void focusLost(java.awt.event.FocusEvent event) {
+                if (!java.util.Objects.equals(initialValue, field.getText())) {
+                    field.postActionEvent();
+                }
+            }
+        });
     }
 
     /**

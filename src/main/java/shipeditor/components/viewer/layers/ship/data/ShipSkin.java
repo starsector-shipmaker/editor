@@ -497,6 +497,7 @@ public final class ShipSkin {
                         .weaponMount(mount)
                         .angle(weaponSlot.getAngle())
                         .arc(weaponSlot.getArc())
+                        .renderOrderMod(weaponSlot.getRenderOrderMod())
                         .build();
                 overrides.put(slotID, override);
             });

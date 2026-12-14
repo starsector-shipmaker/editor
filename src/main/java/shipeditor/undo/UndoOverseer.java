@@ -164,6 +164,10 @@ public final class UndoOverseer {
 
     public static void post(Edit edit) {
         if (paused) return;
+        if (edit.getCategory() == EditCategory.SKIN && edit instanceof AbstractEdit abstractEdit
+                && edit.getTargetEntity() == null && StaticController.getActiveLayer() instanceof ShipLayer shipLayer) {
+            abstractEdit.setTargetEntity(shipLayer.getActiveSkin());
+        }
         Deque<Edit> stack = UndoOverseer.getUndoStack();
         stack.addFirst(edit);
         
@@ -234,11 +238,22 @@ public final class UndoOverseer {
         if (layerManager == null) return;
 
         Object targetEntity = edit.getTargetEntity();
+        if (targetEntity instanceof shipeditor.components.viewer.layers.ship.data.ShipSkin skin) {
+            boolean matchedLayer = false;
+            for (ViewerLayer layer : layerManager.getLayers()) {
+                if (layer instanceof ShipLayer sl && sl.getSkins().contains(skin)) {
+                    layerManager.markSkinUnsaved(sl, skin);
+                    matchedLayer = true;
+                }
+            }
+            if (matchedLayer) return;
+        }
         if (targetEntity instanceof ShipVariant variant) {
             boolean matchedLayer = false;
             for (ViewerLayer layer : layerManager.getLayers()) {
-                if (layer instanceof ShipLayer sl && sl.getActiveVariant() == variant) {
-                    layerManager.markUnsaved(sl, "variant");
+                if (layer instanceof ShipLayer sl && (sl.getActiveVariant() == variant
+                        || sl.getLoadedVariants().containsValue(variant))) {
+                    layerManager.markVariantUnsaved(sl, variant);
                     matchedLayer = true;
                 }
             }

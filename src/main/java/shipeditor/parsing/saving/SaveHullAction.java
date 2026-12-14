@@ -110,9 +110,6 @@ final class SaveHullAction {
                 }
                 var layerManager = StaticController.getViewer().getLayerManager();
                 layerManager.markSaved(shipLayer, "hull");
-                if (shipLayer.getActiveVariant() == null) {
-                    layerManager.markSaved(shipLayer, "variant");
-                }
                 ToastManager.show("Saved " + result.getName() + " to " + result, ToastManager.ToastLevel.SUCCESS);
             } catch (IOException e) {
                 log.error(errorMessage, result.getName(), e);

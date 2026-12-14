@@ -47,11 +47,6 @@ public final class SaveVariantAction {
         if (variant == null) {
             return;
         }
-        java.awt.Component focusOwner = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-        if (focusOwner instanceof javax.swing.JTextField tf) {
-            tf.postActionEvent();
-        }
-
         // --- Cascading Save Check ---
         LayerManager manager = StaticController.getLayerManager();
         Set<ShipVariant> dirtyModules = new LinkedHashSet<>();
@@ -62,7 +57,7 @@ public final class SaveVariantAction {
                     if (modVariant != null && modVariant != variant) {
                         for (ViewerLayer layer : manager.getLayers()) {
                             if (layer instanceof ShipLayer sl && sl.getActiveVariant() == modVariant) {
-                                if (manager.isVariantDirty(layer)) {
+                                if (manager.isVariantDirty(sl, modVariant)) {
                                     dirtyModules.add(modVariant);
                                 }
                             }
@@ -184,7 +179,7 @@ public final class SaveVariantAction {
                         if (layer instanceof ShipLayer shipLayer) {
                             if (shipLayer.getLoadedVariants().containsValue(variant) || shipLayer.getActiveVariant() == variant) {
                                 shipLayer.getLoadedVariants().put(variant.getVariantId(), variant);
-                                layerManager.markSaved(shipLayer, "variant");
+                                layerManager.markVariantSaved(shipLayer, variant);
                             }
                         }
                     }
@@ -381,7 +376,7 @@ public final class SaveVariantAction {
         }
         LayerManager layerManager = StaticController.getLayerManager();
         if (layerManager != null && shipLayer != null) {
-            layerManager.markSaved(shipLayer, "variant");
+            layerManager.markVariantSaved(shipLayer, variant);
         }
         return true;
     }

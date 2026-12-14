@@ -15,8 +15,12 @@ import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JTextField;
 import java.awt.BorderLayout;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
+import shipeditor.utility.overseers.StaticController;
 
 public class SkinInfoPanel extends LayerPropertiesPanel {
 
@@ -54,18 +58,11 @@ public class SkinInfoPanel extends LayerPropertiesPanel {
         hullNameEditor.setToolTipText(StringManager.getString("ENTER_TO_SAVE_CHANGES"));
         hullNameEditor.putClientProperty("JTextField.placeholderText", "Skin hull name...");
         hullNameEditor.setColumns(10);
-        hullNameEditor.addActionListener(e -> {
-            if (isWidgetsReadyForInput()) {
-                String currentText = hullNameEditor.getText();
-                LayerPainter cachedLayer = getCachedLayerPainter();
-                ViewerLayer viewerLayer = cachedLayer.getParentLayer();
-                if (viewerLayer instanceof ShipLayer shipLayer) {
-                    var activeSkin = shipLayer.getActiveSkin();
-                    if (activeSkin != null) {
-                        activeSkin.setHullName(currentText);
-                        processChange();
-                    }
-                }
+        hullNameEditor.addActionListener(e -> commitHullName(hullNameEditor));
+        hullNameEditor.addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusLost(FocusEvent e) {
+                commitHullName(hullNameEditor);
             }
         });
 
@@ -80,6 +77,20 @@ public class SkinInfoPanel extends LayerPropertiesPanel {
         });
 
         return new Pair<>(new JLabel(StringManager.getString("HULL_NAME")), hullNameEditor);
+    }
+
+    private void commitHullName(JTextField editor) {
+        if (!isWidgetsReadyForInput() || getCachedLayerPainter() == null) return;
+        ViewerLayer viewerLayer = getCachedLayerPainter().getParentLayer();
+        if (!(viewerLayer instanceof ShipLayer shipLayer)) return;
+        ShipSkin skin = shipLayer.getActiveSkin();
+        if (skin == null || skin.isBase() || Objects.equals(skin.getHullName(), editor.getText())) return;
+        skin.setHullName(editor.getText());
+        var manager = StaticController.getLayerManager();
+        if (manager != null) {
+            manager.markSkinUnsaved(shipLayer, skin);
+        }
+        processChange();
     }
 
 }

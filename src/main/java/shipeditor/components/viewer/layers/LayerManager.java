@@ -24,6 +24,7 @@ import shipeditor.components.viewer.layers.ship.ShipPainter;
 import shipeditor.components.viewer.layers.ship.data.ActiveShipSpec;
 import shipeditor.components.viewer.layers.ship.data.ShipHull;
 import shipeditor.components.viewer.layers.ship.data.ShipSkin;
+import shipeditor.components.viewer.layers.ship.data.ShipVariant;
 import shipeditor.components.viewer.layers.weapon.WeaponLayer;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.ship.HullSpecFile;
@@ -38,7 +39,11 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.function.BiConsumer;
+import java.util.function.Predicate;
 import shipeditor.communication.events.components.ComponentEvents.LayerTabUpdated;
 import shipeditor.communication.events.files.FileEvents.SpriteOpened;
 import shipeditor.communication.events.files.FileEvents.HullmodDataSet;
@@ -62,9 +67,17 @@ public class LayerManager {
 
     private final Map<ViewerLayer, List<String>> unsavedChangesRegistry = new HashMap<>();
 
+    private final Map<ViewerLayer, Set<ShipSkin>> unsavedSkins = new HashMap<>();
+    private final Map<ViewerLayer, Set<ShipVariant>> unsavedVariants = new HashMap<>();
+
     public List<String> getUnsavedLayerNames() {
+        return getUnsavedLayerNames(layer -> true);
+    }
+
+    public List<String> getUnsavedLayerNames(Predicate<ViewerLayer> include) {
         List<String> names = new ArrayList<>();
         for (ViewerLayer layer : unsavedChangesRegistry.keySet()) {
+            if (!include.test(layer)) continue;
             String layerName = "";
             if (layer instanceof ShipLayer shipLayer) {
                 ShipHull shipHull = shipLayer.getHull();
@@ -98,6 +111,24 @@ public class LayerManager {
     }
 
     public void markUnsaved(ViewerLayer layer, String changeType) {
+        if ("variant".equals(changeType) && layer instanceof ShipLayer shipLayer) {
+            ShipVariant variant = shipLayer.getActiveVariant();
+            if (variant != null && !variant.isEmpty()) {
+                markVariantUnsaved(shipLayer, variant);
+                return;
+            }
+        }
+        if ("skin".equals(changeType) && layer instanceof ShipLayer shipLayer) {
+            ShipSkin skin = shipLayer.getActiveSkin();
+            if (skin != null && !skin.isBase()) {
+                markSkinUnsaved(shipLayer, skin);
+                return;
+            }
+        }
+        markCategoryUnsaved(layer, changeType);
+    }
+
+    private void markCategoryUnsaved(ViewerLayer layer, String changeType) {
         List<String> types = unsavedChangesRegistry.computeIfAbsent(layer, k -> new ArrayList<>());
         if (!types.contains(changeType)) {
             types.add(changeType);
@@ -106,12 +137,69 @@ public class LayerManager {
     }
 
     public void markSaved(ViewerLayer layer, String changeType) {
+        if ("skin".equals(changeType)) {
+            unsavedSkins.remove(layer);
+        } else if ("variant".equals(changeType)) {
+            unsavedVariants.remove(layer);
+        }
         List<String> types = unsavedChangesRegistry.get(layer);
         if (types != null) {
             types.remove(changeType);
             if (types.isEmpty()) {
                 unsavedChangesRegistry.remove(layer);
             }
+            EventBus.publish(new LayerTabUpdated(layer));
+        }
+    }
+
+    public void markSkinUnsaved(ShipLayer layer, ShipSkin skin) {
+        if (layer == null || skin == null || skin.isBase()) return;
+        unsavedSkins.computeIfAbsent(layer, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(skin);
+        markCategoryUnsaved(layer, "skin");
+    }
+
+    public void markVariantUnsaved(ShipLayer layer, ShipVariant variant) {
+        if (layer == null || variant == null || variant.isEmpty()) return;
+        unsavedVariants.computeIfAbsent(layer, ignored -> Collections.newSetFromMap(new IdentityHashMap<>())).add(variant);
+        markCategoryUnsaved(layer, "variant");
+    }
+
+    public boolean isVariantDirty(ShipLayer layer, ShipVariant variant) {
+        Set<ShipVariant> variants = unsavedVariants.get(layer);
+        return variants != null && variants.contains(variant);
+    }
+
+    public List<ShipVariant> getDirtyVariants(ShipLayer layer) {
+        Set<ShipVariant> variants = unsavedVariants.get(layer);
+        return variants == null ? List.of() : new ArrayList<>(variants);
+    }
+
+    public void markVariantSaved(ShipLayer layer, ShipVariant variant) {
+        Set<ShipVariant> variants = unsavedVariants.get(layer);
+        if (variants == null || !variants.remove(variant)) return;
+        if (variants.isEmpty()) {
+            markSaved(layer, "variant");
+        } else {
+            EventBus.publish(new LayerTabUpdated(layer));
+        }
+    }
+
+    public boolean isSkinDirty(ShipLayer layer, ShipSkin skin) {
+        Set<ShipSkin> skins = unsavedSkins.get(layer);
+        return skins != null && skins.contains(skin);
+    }
+
+    public List<ShipSkin> getDirtySkins(ShipLayer layer) {
+        Set<ShipSkin> skins = unsavedSkins.get(layer);
+        return skins == null ? List.of() : new ArrayList<>(skins);
+    }
+
+    public void markSkinSaved(ShipLayer layer, ShipSkin skin) {
+        Set<ShipSkin> skins = unsavedSkins.get(layer);
+        if (skins == null || !skins.remove(skin)) return;
+        if (skins.isEmpty()) {
+            markSaved(layer, "skin");
+        } else {
             EventBus.publish(new LayerTabUpdated(layer));
         }
     }
@@ -134,11 +222,6 @@ public class LayerManager {
     }
 
     public boolean isVariantDirty(ViewerLayer layer) {
-        if (layer instanceof ShipLayer shipLayer
-                && shipLayer.getActiveVariant() == null
-                && (shipLayer.getLoadedVariants() == null || shipLayer.getLoadedVariants().isEmpty())) {
-            return false;
-        }
         return isCategoryDirty(layer, "variant");
     }
 
@@ -264,6 +347,8 @@ public class LayerManager {
         }
         layers.remove(layer);
         unsavedChangesRegistry.remove(layer);
+        unsavedSkins.remove(layer);
+        unsavedVariants.remove(layer);
         EventBus.publish(new ViewerLayerRemovalConfirmed(layer));
         EventBus.publish(new shipeditor.communication.events.viewer.control.ControlEvents.ViewerTransformsReset());
     }
@@ -301,7 +386,6 @@ public class LayerManager {
                     ShipHull data = checkedLayer.getHull();
                     if (data != null) {
                         boolean hullWasDirty = isCategoryDirty(checkedLayer, "hull");
-                        boolean variantWasDirty = isCategoryDirty(checkedLayer, "variant");
                         boolean wasPaused = shipeditor.undo.UndoOverseer.isPaused();
                         shipeditor.undo.UndoOverseer.setPaused(true);
                         try {
@@ -311,10 +395,6 @@ public class LayerManager {
                             if (!hullWasDirty) {
                                 markSaved(checkedLayer, "hull");
                             }
-                            if (!variantWasDirty) {
-                                markSaved(checkedLayer, "variant");
-                            }
-                            markSaved(checkedLayer, "skin");
                         }
                     } else {
                         throw new IllegalStateException("Skin file loaded onto a null ship data!");

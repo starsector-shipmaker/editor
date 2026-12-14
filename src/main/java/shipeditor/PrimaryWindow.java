@@ -174,6 +174,9 @@ public final class PrimaryWindow extends JFrame {
     }
 
     private void confirmExit() {
+        if (!shipeditor.parsing.saving.SaveCoordinator.commitFocusedEditor()) {
+            return;
+        }
         PrimaryViewer viewer = StaticController.getViewer();
         if (viewer != null) {
             LayerManager layerManager = viewer.getLayerManager();
@@ -188,7 +191,7 @@ public final class PrimaryWindow extends JFrame {
                         }
                     }
                 }
-                java.util.List<String> remainingUnsaved = layerManager.getUnsavedLayerNames();
+                java.util.List<String> remainingUnsaved = layerManager.getUnsavedLayerNames(layer -> !(layer instanceof ShipLayer));
                 if (!remainingUnsaved.isEmpty()) {
                     String message = "You have unsaved changes in the following layers:\n\n- "
                             + String.join("\n- ", remainingUnsaved)

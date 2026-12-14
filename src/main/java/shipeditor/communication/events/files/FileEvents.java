@@ -11,6 +11,7 @@ import shipeditor.components.datafiles.entities.ShipSystemCSVEntry;
 import shipeditor.components.datafiles.entities.WingCSVEntry;
 import shipeditor.components.viewer.layers.ship.ShipLayer;
 import shipeditor.components.viewer.layers.ship.data.ShipVariant;
+import shipeditor.components.viewer.layers.ship.data.ShipSkin;
 import shipeditor.components.viewer.layers.weapon.ProjectileLayer;
 import shipeditor.components.viewer.layers.weapon.WeaponLayer;
 import shipeditor.representation.ship.EngineStyle;
@@ -92,6 +93,9 @@ public class FileEvents {
     public static record HullSaveQueued(ShipLayer shipLayer) implements BusEvent {
 
 }
+
+    public static record SkinSaveQueued(ShipLayer shipLayer, ShipSkin skin) implements BusEvent {
+    }
 
 
     public static record VariantSaveQueued(ShipVariant variant) implements BusEvent {

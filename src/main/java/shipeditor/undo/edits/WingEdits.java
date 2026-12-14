@@ -59,6 +59,7 @@ public final class WingEdits {
             this.layer = shipLayer;
             this.entry = wing;
             this.category = resolveCategory(shipLayer, index);
+            if (category == EditCategory.SKIN && shipLayer != null) setTargetEntity(shipLayer.getActiveSkin());
         }
 
         @Override
@@ -107,6 +108,7 @@ public final class WingEdits {
             this.entry = wing;
             this.positionIndex = entryIndex;
             this.category = resolveCategory(shipLayer, index);
+            if (category == EditCategory.SKIN && shipLayer != null) setTargetEntity(shipLayer.getActiveSkin());
         }
 
         @Override
@@ -156,6 +158,7 @@ public final class WingEdits {
             this.layer = shipLayer;
             this.sortSetter = setter;
             this.category = resolveCategory(shipLayer, old);
+            if (category == EditCategory.SKIN && shipLayer != null) setTargetEntity(shipLayer.getActiveSkin());
         }
 
         @Override

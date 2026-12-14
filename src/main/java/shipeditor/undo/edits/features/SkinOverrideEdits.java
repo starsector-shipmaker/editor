@@ -31,6 +31,7 @@ public final class SkinOverrideEdits {
             this.newMap = newMap;
             this.editorMode = editorMode;
             this.skin = skin;
+            setTargetEntity(skin);
         }
 
         @Override
@@ -76,6 +77,7 @@ public final class SkinOverrideEdits {
             this.newList = newList;
             this.editorMode = editorMode;
             this.skin = skin;
+            setTargetEntity(skin);
         }
 
         @Override

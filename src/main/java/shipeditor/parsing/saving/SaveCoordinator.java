@@ -4,6 +4,7 @@ import shipeditor.utility.text.StringManager;
 
 import shipeditor.communication.EventBus;
 import shipeditor.communication.events.files.FileEvents.HullSaveQueued;
+import shipeditor.communication.events.files.FileEvents.SkinSaveQueued;
 import shipeditor.communication.events.files.FileEvents.VariantSaveQueued;
 import shipeditor.communication.events.files.FileEvents.WeaponSaveQueued;
 import shipeditor.communication.events.files.FileEvents.ProjectileSaveQueued;
@@ -16,6 +17,7 @@ import shipeditor.components.viewer.layers.weapon.WeaponLayer;
 import shipeditor.components.viewer.layers.weapon.ProjectileLayer;
 import shipeditor.utility.overseers.StaticController;
 import shipeditor.components.viewer.layers.ship.data.ShipVariant;
+import shipeditor.components.viewer.layers.ship.data.ShipSkin;
 import shipeditor.parsing.FileUtilities;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.ship.HullSpecFile;
@@ -27,6 +29,13 @@ import shipeditor.utility.components.dialog.DialogHelper;
 import lombok.extern.log4j.Log4j2;
 
 import javax.swing.JOptionPane;
+import javax.swing.JSpinner;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import java.awt.Component;
+import java.awt.KeyboardFocusManager;
+import java.text.ParseException;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -45,6 +54,15 @@ public final class SaveCoordinator {
             switch (event.getClass().getSimpleName()) {
                 case "VariantSaveQueued" -> SaveVariantAction.saveVariant(((VariantSaveQueued) event).variant());
                 case "HullSaveQueued" -> SaveHullAction.saveHullFromLayer(((HullSaveQueued) event).shipLayer());
+                case "SkinSaveQueued" -> {
+                    SkinSaveQueued skinSave = (SkinSaveQueued) event;
+                    if (SaveSkinAction.saveSkin(skinSave.skin())) {
+                        LayerManager manager = StaticController.getLayerManager();
+                        if (manager != null) {
+                            manager.markSkinSaved(skinSave.shipLayer(), skinSave.skin());
+                        }
+                    }
+                }
                 case "WeaponSaveQueued" -> SaveWeaponAction.saveWeaponFromLayer(((WeaponSaveQueued) event).weaponLayer());
                 case "ProjectileSaveQueued" -> SaveProjectileAction.saveProjectileFromLayer(((ProjectileSaveQueued) event).projectileLayer());
                 case "CSVSaveQueued" -> SaveCSVAction.saveCSVEntry(((shipeditor.communication.events.files.FileEvents.CSVSaveQueued) event).entry());
@@ -59,10 +77,13 @@ public final class SaveCoordinator {
      * Never writes both. If the other category is still unsaved afterwards, an info toast says so.
      */
     public static void saveLayer(ViewerLayer layer) {
+        if (!commitFocusedEditor()) {
+            return;
+        }
         if (layer instanceof ShipLayer shipLayer) {
             SavePlan plan = planSingleSave(shipLayer);
             log.debug("Single save plan: hull={}, variant={}", plan.writeHull(),
-                    plan.variant() != null ? plan.variant().getVariantId() : null);
+                    plan.variants().stream().map(ShipVariant::getVariantId).toList());
 
             List<SaveItem> items = collectSaveItems(plan);
             boolean newFileInOtherDir = false;
@@ -78,8 +99,12 @@ public final class SaveCoordinator {
 
             if (plan.writeHull()) {
                 EventBus.publish(new HullSaveQueued(shipLayer));
-            } else {
-                EventBus.publish(new VariantSaveQueued(plan.variant()));
+            }
+            for (ShipVariant variant : plan.variants()) {
+                EventBus.publish(new VariantSaveQueued(variant));
+            }
+            for (ShipSkin skin : plan.skins()) {
+                EventBus.publish(new SkinSaveQueued(shipLayer, skin));
             }
             announceRemainingUnsaved(shipLayer, plan);
         } else if (layer instanceof WeaponLayer weaponLayer) {
@@ -92,7 +117,7 @@ public final class SaveCoordinator {
     private static boolean isVariantDirty(ShipLayer shipLayer, ShipVariant activeVariant) {
         LayerManager layerManager = StaticController.getLayerManager();
         return activeVariant != null && !activeVariant.isEmpty()
-                && ((layerManager != null && layerManager.isVariantDirty(shipLayer))
+                && ((layerManager != null && layerManager.isVariantDirty(shipLayer, activeVariant))
                 || !activeVariant.isLoadedFromFile());
     }
 
@@ -104,6 +129,8 @@ public final class SaveCoordinator {
 
     private static SavePlan planSingleSave(ShipLayer shipLayer) {
         EditorInstrument mode = StaticController.getEditorMode();
+        boolean isSkinMode = mode == EditorInstrument.SKIN_DATA || mode == EditorInstrument.SKIN_SLOTS
+                || mode == EditorInstrument.SKIN_ENGINES || mode == EditorInstrument.SKIN_REMOVALS;
         boolean isVariantMode = mode == EditorInstrument.VARIANT_DATA
                 || mode == EditorInstrument.VARIANT_WEAPONS
                 || mode == EditorInstrument.VARIANT_MODULES;
@@ -111,16 +138,36 @@ public final class SaveCoordinator {
         boolean hullDirty = layerManager != null && layerManager.isHullDirty(shipLayer);
         ShipVariant activeVariant = activeVariantOf(shipLayer);
         boolean variantDirty = isVariantDirty(shipLayer, activeVariant);
+        ShipSkin activeSkin = shipLayer.getPainter() != null ? shipLayer.getPainter().getActiveSkin() : null;
+        if (isSkinMode && activeSkin != null && !activeSkin.isBase()) {
+            return new SavePlan(shipLayer, false, List.of(), List.of(activeSkin));
+        }
+        if ((mode == EditorInstrument.BUILT_IN_MODS || mode == EditorInstrument.BUILT_IN_WINGS)
+                && activeSkin != null && !activeSkin.isBase() && layerManager != null
+                && layerManager.isSkinDirty(shipLayer, activeSkin)) {
+            return new SavePlan(shipLayer, hullDirty, List.of(), List.of(activeSkin));
+        }
         log.debug("Planning single save: variantMode={}, hullDirty={}, variantDirty={}",
                 isVariantMode, hullDirty, variantDirty);
 
         if (isVariantMode && activeVariant != null) {
-            return new SavePlan(shipLayer, false, activeVariant);
+            return new SavePlan(shipLayer, false, List.of(activeVariant), List.of());
+        }
+        if (!hullDirty && !variantDirty && layerManager != null) {
+            for (ShipSkin skin : layerManager.getDirtySkins(shipLayer)) {
+                if (skin != null && !skin.isBase() && layerManager.isSkinDirty(shipLayer, skin)) {
+                    return new SavePlan(shipLayer, false, List.of(), List.of(skin));
+                }
+            }
+            List<ShipVariant> dirtyVariants = layerManager.getDirtyVariants(shipLayer);
+            if (!dirtyVariants.isEmpty()) {
+                return new SavePlan(shipLayer, false, List.of(dirtyVariants.get(0)), List.of());
+            }
         }
         if (!hullDirty && variantDirty) {
-            return new SavePlan(shipLayer, false, activeVariant);
+            return new SavePlan(shipLayer, false, List.of(activeVariant), List.of());
         }
-        return new SavePlan(shipLayer, true, null);
+        return new SavePlan(shipLayer, true, List.of(), List.of());
     }
 
     /**
@@ -132,7 +179,14 @@ public final class SaveCoordinator {
         boolean hullDirty = layerManager != null && layerManager.isHullDirty(shipLayer);
         ShipVariant activeVariant = activeVariantOf(shipLayer);
         boolean variantDirty = isVariantDirty(shipLayer, activeVariant);
-        return new SavePlan(shipLayer, hullDirty || !variantDirty, variantDirty ? activeVariant : null);
+        List<ShipSkin> dirtySkins = layerManager != null ? layerManager.getDirtySkins(shipLayer) : List.of();
+        List<ShipVariant> dirtyVariants = layerManager != null
+                ? new ArrayList<>(layerManager.getDirtyVariants(shipLayer)) : new ArrayList<>();
+        if (variantDirty && !dirtyVariants.contains(activeVariant)) {
+            dirtyVariants.add(activeVariant);
+        }
+        return new SavePlan(shipLayer, hullDirty || (dirtyVariants.isEmpty() && dirtySkins.isEmpty()),
+                dirtyVariants, dirtySkins);
     }
 
     /**
@@ -150,8 +204,8 @@ public final class SaveCoordinator {
         if (plan.writeHull() && !hullDirtyNow && variantDirtyNow) {
             ToastManager.show("Hull saved; variant " + activeVariant.getVariantId() + " still unsaved",
                     ToastManager.ToastLevel.INFO);
-        } else if (!plan.writeHull() && !variantDirtyNow && hullDirtyNow) {
-            ToastManager.show("Variant " + plan.variant().getVariantId() + " saved; hull still unsaved",
+        } else if (!plan.variants().isEmpty() && !variantDirtyNow && hullDirtyNow) {
+            ToastManager.show("Variant " + plan.variants().get(0).getVariantId() + " saved; hull still unsaved",
                     ToastManager.ToastLevel.INFO);
         }
     }
@@ -162,6 +216,12 @@ public final class SaveCoordinator {
     private static List<SaveItem> collectSaveItems(SavePlan plan) {
         List<SaveItem> items = new ArrayList<>();
         ShipLayer shipLayer = plan.layer();
+        for (ShipSkin skin : plan.skins()) {
+            Path path = skin.getSkinFilePath();
+            String name = path != null && path.getFileName() != null
+                    ? path.getFileName().toString() : skin.getSkinHullId() + ".skin (new file)";
+            items.add(new SaveItem("skin " + name, path != null ? path.getParent() : null, false));
+        }
         if (plan.writeHull() && shipLayer.getHull() != null) {
             String hullId = shipLayer.getHull().getHullID();
             Path existing = findExistingHullPath(hullId);
@@ -170,8 +230,7 @@ public final class SaveCoordinator {
             String name = existingFileName != null ? existingFileName.toString() : hullId + ".ship (new file)";
             items.add(new SaveItem("hull " + name, existingDir, false));
         }
-        ShipVariant variantToWrite = plan.variant();
-        if (variantToWrite != null) {
+        for (ShipVariant variantToWrite : plan.variants()) {
             Path existing = findExistingVariantPath(variantToWrite);
             Path existingDir = existing != null ? existing.getParent() : null;
             Path existingFileName = existing != null ? existing.getFileName() : null;
@@ -268,10 +327,13 @@ public final class SaveCoordinator {
     private record SaveItem(String label, Path targetDir, boolean newInDifferentDir) {
     }
 
-    private record SavePlan(ShipLayer layer, boolean writeHull, ShipVariant variant) {
+    private record SavePlan(ShipLayer layer, boolean writeHull, List<ShipVariant> variants, List<ShipSkin> skins) {
     }
 
     public static void saveActiveHull() {
+        if (!commitFocusedEditor()) {
+            return;
+        }
         LayerManager layerManager = StaticController.getLayerManager();
         if (layerManager != null && layerManager.getActiveLayer() instanceof ShipLayer shipLayer) {
             EventBus.publish(new HullSaveQueued(shipLayer));
@@ -284,6 +346,9 @@ public final class SaveCoordinator {
     }
 
     public static void saveActiveVariant() {
+        if (!commitFocusedEditor()) {
+            return;
+        }
         LayerManager layerManager = StaticController.getLayerManager();
         if (layerManager != null && layerManager.getActiveLayer() instanceof ShipLayer shipLayer) {
             var activeVariant = shipLayer.getPainter() != null ? shipLayer.getPainter().getActiveVariant() : null;
@@ -311,6 +376,9 @@ public final class SaveCoordinator {
     }
 
     public static void saveActiveVariantAsCopy() {
+        if (!commitFocusedEditor()) {
+            return;
+        }
         LayerManager layerManager = StaticController.getLayerManager();
         if (layerManager != null && layerManager.getActiveLayer() instanceof ShipLayer shipLayer) {
             var activeVariant = shipLayer.getPainter() != null ? shipLayer.getPainter().getActiveVariant() : null;
@@ -339,6 +407,9 @@ public final class SaveCoordinator {
      * variant of a ship layer, since the user explicitly asked for everything. One summary is shown first.
      */
     public static void saveAllLayers() {
+        if (!commitFocusedEditor()) {
+            return;
+        }
         LayerManager layerManager = StaticController.getLayerManager();
         if (layerManager == null) {
             return;
@@ -365,11 +436,8 @@ public final class SaveCoordinator {
                     if (plan.layer() != shipLayer) {
                         continue;
                     }
-                    if (plan.writeHull()) {
-                        EventBus.publish(new HullSaveQueued(shipLayer));
-                    }
-                    if (plan.variant() != null) {
-                        EventBus.publish(new VariantSaveQueued(plan.variant()));
+                    if (!executeFullSave(plan, layerManager)) {
+                        return;
                     }
                 }
             } else if (layer instanceof WeaponLayer weaponLayer) {
@@ -378,6 +446,68 @@ public final class SaveCoordinator {
                 EventBus.publish(new ProjectileSaveQueued(projectileLayer));
             }
         }
+    }
+
+    /** Saves all unsaved data belonging to one layer, stopping when a save is cancelled or fails. */
+    public static boolean saveAllForLayer(ShipLayer layer) {
+        if (!commitFocusedEditor()) {
+            return false;
+        }
+        LayerManager manager = StaticController.getLayerManager();
+        return manager != null && executeFullSave(planFullSave(layer), manager);
+    }
+
+    private static boolean executeFullSave(SavePlan plan, LayerManager manager) {
+        ShipLayer layer = plan.layer();
+        if (plan.writeHull()) {
+            boolean wasDirty = manager.isHullDirty(layer);
+            EventBus.publish(new HullSaveQueued(layer));
+            if (wasDirty && manager.isHullDirty(layer)) {
+                return false;
+            }
+        }
+        for (ShipVariant variant : plan.variants()) {
+            EventBus.publish(new VariantSaveQueued(variant));
+            if (manager.isVariantDirty(layer, variant) || !variant.isLoadedFromFile()) {
+                return false;
+            }
+        }
+        for (ShipSkin skin : plan.skins()) {
+            EventBus.publish(new SkinSaveQueued(layer, skin));
+            if (manager.isSkinDirty(layer, skin)) {
+                return false;
+            }
+        }
+        return !manager.isLayerDirty(layer);
+    }
+
+    public static boolean commitFocusedEditor() {
+        Component focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        return commitEditor(focused);
+    }
+
+    static boolean commitEditor(Component focused) {
+        if (focused == null) {
+            return true;
+        }
+        JTable table = (JTable) SwingUtilities.getAncestorOfClass(JTable.class, focused);
+        if (table != null && table.isEditing()) {
+            return table.getCellEditor().stopCellEditing();
+        }
+        JSpinner spinner = (JSpinner) SwingUtilities.getAncestorOfClass(JSpinner.class, focused);
+        if (spinner != null) {
+            try {
+                spinner.commitEdit();
+            } catch (ParseException e) {
+                log.warn("Cannot save while spinner input is invalid", e);
+                JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
+                        "Please correct the current value before saving.", "Invalid value", JOptionPane.WARNING_MESSAGE);
+                return false;
+            }
+        } else if (focused instanceof JTextField field) {
+            field.postActionEvent();
+        }
+        return true;
     }
 
 }

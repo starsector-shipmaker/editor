@@ -27,6 +27,7 @@ import shipeditor.utility.text.StringConstants;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
@@ -57,8 +58,8 @@ public class GameDataRepository {
     private final VariantSpecIndex specIndex = new VariantSpecIndex();
 
     private final CsvEntityStore<ShipCSVEntry> shipStore = new CsvEntityStore<>(
-            Paths.get("data", "hulls", "ship_data.csv"),
-            (r, f, p) -> new ShipCSVEntry(r, null, f, "ship_data.csv", p),
+            ShipCSVEntry.TABLE_PATH_IN_PACKAGE,
+            (r, f, p) -> new ShipCSVEntry(r, null, f, StringConstants.SHIP_DATA_CSV, p),
             CsvLoader::getNormalValidationPredicate,
             null);
 
@@ -254,7 +255,7 @@ public class GameDataRepository {
         }
 
         Path folder = SettingsManager.getFolderForModId(file.getModId());
-        Map<String, String> row = new HashMap<>();
+        Map<String, String> row = new LinkedHashMap<>();
         row.put(StringConstants.ID, file.getEntityId());
         if (file.getEntityName() != null && !file.getEntityName().isBlank()) {
             row.put(StringConstants.NAME, file.getEntityName());
@@ -262,10 +263,11 @@ public class GameDataRepository {
         if (file.getDesignation() != null && !file.getDesignation().isBlank()) {
             row.put(StringConstants.DESIGNATION, file.getDesignation());
         }
-        ShipCSVEntry synthetic = new ShipCSVEntry(row, null, folder, file.getFileName());
+        Path tablePath = folder != null ? folder.resolve(ShipCSVEntry.TABLE_PATH_IN_PACKAGE) : null;
+        ShipCSVEntry synthetic = new ShipCSVEntry(row, null, folder, file.getFileName(), tablePath);
         synthetic.enrichFromIndexedFile(file);
-        entries.put(file.getEntityId(), synthetic);
-        return synthetic;
+        ShipCSVEntry previous = entries.putIfAbsent(file.getEntityId(), synthetic);
+        return previous != null ? previous : synthetic;
     }
 
     public static ShipCSVEntry retrieveShipCSVEntryByID(String baseHullID) {

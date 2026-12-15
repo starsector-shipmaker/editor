@@ -131,7 +131,7 @@ final class WeaponPickerCatalog {
 
     List<WeaponCSVEntry> filter(FilterCriteria criteria, WeaponSlotPoint slotPoint) {
         String filter = criteria.searchQuery() != null
-                ? criteria.searchQuery().toLowerCase(Locale.ROOT).trim()
+                ? criteria.searchQuery().strip().toLowerCase(Locale.ROOT)
                 : "";
         String selectedPackageFilter = criteria.packageFilter();
         String selectedType = criteria.typeFilter() != null ? criteria.typeFilter() : "All Types";
@@ -140,10 +140,10 @@ final class WeaponPickerCatalog {
 
         List<WeaponCSVEntry> matched = new ArrayList<>();
         for (WeaponCSVEntry weapon : allIndexedWeapons) {
-            if (matchSlot && slotPoint != null && !WeaponType.isWeaponFitting(slotPoint, weapon)) {
+            if (!matchesText(weapon, filter) || !matchesPackage(weapon, selectedPackageFilter)) {
                 continue;
             }
-            if (!matchesPackage(weapon, selectedPackageFilter)) {
+            if (matchSlot && slotPoint != null && !WeaponType.isWeaponFitting(slotPoint, weapon)) {
                 continue;
             }
             if (!"All Types".equals(selectedType)) {
@@ -158,17 +158,17 @@ final class WeaponPickerCatalog {
                     continue;
                 }
             }
-            if (!filter.isEmpty()) {
-                String id = weapon.getWeaponID() != null ? weapon.getWeaponID().toLowerCase(Locale.ROOT) : "";
-                String name = weapon.toString().toLowerCase(Locale.ROOT);
-                String pkg = weaponPackageNameMap.getOrDefault(weapon, "").toLowerCase(Locale.ROOT);
-                if (!id.contains(filter) && !name.contains(filter) && !pkg.contains(filter)) {
-                    continue;
-                }
-            }
             matched.add(weapon);
         }
         return matched;
+    }
+
+    private boolean matchesText(WeaponCSVEntry weapon, String query) {
+        if (query.isEmpty()) return true;
+        String id = weapon.getWeaponID();
+        return (id != null && id.toLowerCase(Locale.ROOT).contains(query))
+                || weapon.toString().toLowerCase(Locale.ROOT).contains(query)
+                || getPackageName(weapon, "").toLowerCase(Locale.ROOT).contains(query);
     }
 
     private boolean matchesPackage(WeaponCSVEntry weapon, String selectedPackageFilter) {

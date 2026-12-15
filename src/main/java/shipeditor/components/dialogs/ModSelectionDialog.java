@@ -9,6 +9,7 @@ import lombok.extern.log4j.Log4j2;
 import shipeditor.persistence.GameDataPackage;
 import shipeditor.persistence.Settings;
 import shipeditor.persistence.SettingsManager;
+import shipeditor.utility.components.dialog.DialogSearchField;
 
 import javax.swing.*;
 import javax.swing.border.CompoundBorder;
@@ -22,6 +23,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -95,11 +97,11 @@ public class ModSelectionDialog extends JDialog {
 
         public boolean matchesQuery(String query) {
             if (query == null || query.isBlank()) return true;
-            String q = query.toLowerCase(java.util.Locale.ROOT);
-            return folderName.toLowerCase(java.util.Locale.ROOT).contains(q)
-                    || name.toLowerCase(java.util.Locale.ROOT).contains(q)
-                    || id.toLowerCase(java.util.Locale.ROOT).contains(q)
-                    || author.toLowerCase(java.util.Locale.ROOT).contains(q);
+            String q = query.strip().toLowerCase(Locale.ROOT);
+            return folderName.toLowerCase(Locale.ROOT).contains(q)
+                    || name.toLowerCase(Locale.ROOT).contains(q)
+                    || id.toLowerCase(Locale.ROOT).contains(q)
+                    || author.toLowerCase(Locale.ROOT).contains(q);
         }
     }
 
@@ -152,11 +154,7 @@ public class ModSelectionDialog extends JDialog {
         // Search Filter Field
         searchField = new JTextField();
         searchField.putClientProperty("JTextField.placeholderText", "Search by name, ID, author, or folder...");
-        searchField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
-            public void insertUpdate(javax.swing.event.DocumentEvent e) { filterCheckboxes(); }
-            public void removeUpdate(javax.swing.event.DocumentEvent e) { filterCheckboxes(); }
-            public void changedUpdate(javax.swing.event.DocumentEvent e) { filterCheckboxes(); }
-        });
+        DialogSearchField.configure(searchField, this::filterCheckboxes, null, null);
         headerPanel.add(searchField, BorderLayout.SOUTH);
 
         add(headerPanel, BorderLayout.NORTH);
@@ -219,7 +217,6 @@ public class ModSelectionDialog extends JDialog {
         refreshDiskBtn.addActionListener(e -> {
             SettingsManager.invalidateModCache();
             rebuildModList();
-            filterCheckboxes();
         });
         toolsBar.add(refreshDiskBtn);
 
@@ -275,21 +272,18 @@ public class ModSelectionDialog extends JDialog {
             JPanel cardPanel = createModCardPanel(info, isEnabled);
             modCardPanels.put(folderName, cardPanel);
             checkboxContainer.add(cardPanel);
-            checkboxContainer.add(Box.createRigidArea(new Dimension(0, 4)));
         }
         
-        checkboxContainer.revalidate();
-        checkboxContainer.repaint();
-        updateStatusLabel();
+        filterCheckboxes();
     }
 
     private JPanel createModCardPanel(ModInfo info, boolean isEnabled) {
         JPanel card = new JPanel(new BorderLayout(8, 0));
-        card.setBorder(new CompoundBorder(
+        card.setBorder(BorderFactory.createCompoundBorder(new EmptyBorder(0, 0, 4, 0), new CompoundBorder(
                 new LineBorder(UIManager.getColor("Component.borderColor") != null ? UIManager.getColor("Component.borderColor") : Color.LIGHT_GRAY, 1, true),
                 new EmptyBorder(6, 8, 6, 8)
-        ));
-        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 55));
+        )));
+        card.setMaximumSize(new Dimension(Integer.MAX_VALUE, 59));
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JCheckBox checkBox = new JCheckBox("", isEnabled);
@@ -323,7 +317,7 @@ public class ModSelectionDialog extends JDialog {
     }
 
     private void filterCheckboxes() {
-        String text = searchField.getText().trim();
+        String text = searchField.getText();
         for (Map.Entry<String, ModInfo> entry : modMetadataMap.entrySet()) {
             String folderName = entry.getKey();
             ModInfo info = entry.getValue();
@@ -336,6 +330,7 @@ public class ModSelectionDialog extends JDialog {
         }
         checkboxContainer.revalidate();
         checkboxContainer.repaint();
+        updateStatusLabel();
     }
 
     private void setAllModsSelected(boolean selected) {
@@ -345,7 +340,12 @@ public class ModSelectionDialog extends JDialog {
     private void updateStatusLabel() {
         if (statusLabel == null) return;
         long selectedCount = modCheckboxes.values().stream().filter(cb -> cb.isSelected()).count();
-        statusLabel.setText(String.format("Selected: %d / %d mods", selectedCount, modCheckboxes.size()));
+        String selected = String.format("Selected: %d / %d mods", selectedCount, modCheckboxes.size());
+        if (!searchField.getText().isBlank()) {
+            long visibleCount = modCardPanels.values().stream().filter(Component::isVisible).count();
+            selected += String.format(" (%d shown)", visibleCount);
+        }
+        statusLabel.setText(selected);
     }
 
     private void applySelection() {

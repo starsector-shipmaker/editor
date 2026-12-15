@@ -8,6 +8,7 @@ import shipeditor.components.ComponentEnums.OpenDataTarget;
 import shipeditor.components.datafiles.entities.ShipCSVEntry;
 import shipeditor.components.ComponentEnums.EditorInstrument;
 import shipeditor.parsing.FileUtilities;
+import shipeditor.parsing.saving.SaveCSVAction;
 import shipeditor.persistence.GameDataPackage;
 import shipeditor.persistence.SettingsManager;
 import shipeditor.representation.ship.SkinSpecFile;
@@ -17,23 +18,16 @@ import javax.swing.AbstractAction;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.JTextField;
 import javax.swing.JTree;
-import javax.swing.text.Document;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.MutableTreeNode;
 import javax.swing.tree.TreePath;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import shipeditor.utility.components.widgets.SimpleDocumentListener;
-import shipeditor.utility.components.UIConstants;
 import shipeditor.communication.events.components.ComponentEvents.SelectShipDataEntry;
 import shipeditor.communication.events.components.ComponentEvents.GameDataPanelResized;
 import shipeditor.communication.events.files.FileEvents.HullTreeReloadQueued;
@@ -108,31 +102,22 @@ public class HullsTreePanel extends DataTreePanel {
     }
 
 
+    @Override
     protected JPanel createSearchContainer() {
-        JPanel searchContainer = new JPanel(new GridBagLayout());
-        searchContainer.setBorder(UIConstants.EMPTY_BORDER);
-        JTextField searchField = this.getSearchField();
-        GridBagConstraints gridBagConstraints = new GridBagConstraints();
-        gridBagConstraints.fill = GridBagConstraints.HORIZONTAL;
-        gridBagConstraints.weightx = 1.0;
-        gridBagConstraints.insets = new Insets(0, 0, 0, 0);
-        searchContainer.add(searchField, gridBagConstraints);
-        return searchContainer;
+        return DataTreeSearchController.createFilterContainer("Filter hulls...",
+                StringManager.getString("SEARCH_BY_SHIP_NAME_HULL_ID_OR_FILENAME"),
+                ShipFilterPanel.getCurrentTextFilter(), query -> {
+                    ShipFilterPanel.setCurrentTextFilter(query);
+                    queueReload();
+                });
     }
 
-    private JTextField getSearchField() {
-        JTextField searchField = new JTextField();
-        searchField.setToolTipText(StringManager.getString("SEARCH_BY_SHIP_NAME_HULL_ID_OR_FILENAME"));
-        searchField.putClientProperty("JTextField.placeholderText", "Filter hulls...");
-        javax.swing.Timer timer = new javax.swing.Timer(300, e -> {
-            ShipFilterPanel.setCurrentTextFilter(searchField.getText());
-            this.reload();
-        });
-        timer.setRepeats(false);
-
-        Document document = searchField.getDocument();
-        document.addDocumentListener(new SimpleDocumentListener(timer::restart));
-        return searchField;
+    @Override
+    protected void onTreePopulated() {
+        String query = ShipFilterPanel.getCurrentTextFilter();
+        if (query != null && !query.isBlank()) {
+            expandAllNodes();
+        }
     }
 
     private void initComponentListeners() {
@@ -190,6 +175,7 @@ public class HullsTreePanel extends DataTreePanel {
         infoPanel.add(shipFilesPanel);
         infoPanel.add(javax.swing.Box.createVerticalStrut(20));
 
+        SaveCSVAction.prepareShipCsvFields(selected);
         createRightPanelDataTable(selected);
 
         infoPanel.revalidate();

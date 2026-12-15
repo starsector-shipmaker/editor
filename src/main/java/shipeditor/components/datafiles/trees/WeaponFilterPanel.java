@@ -1,5 +1,6 @@
 package shipeditor.components.datafiles.trees;
 
+import shipeditor.persistence.database.IndexedFile;
 import shipeditor.utility.text.StringManager;
 
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
@@ -180,22 +181,9 @@ public class WeaponFilterPanel extends JPanel {
         }
     }
 
-    private static boolean shouldDisplayByHandle(shipeditor.persistence.database.IndexedFile entry) {
-        if (currentTextFilter == null || currentTextFilter.isEmpty()) return true;
-        String currentInput = currentTextFilter.toLowerCase(Locale.ROOT);
-        if (entry.getEntityName().toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-        if (entry.getEntityId().toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-
-        // Also search by the weapon's display name from CSV
-        Map<String, WeaponCSVEntry> weaponEntries = SettingsManager.getGameData().getAllWeaponEntries();
-        if (weaponEntries != null) {
-            WeaponCSVEntry csvEntry = weaponEntries.get(entry.getEntityId());
-            if (csvEntry != null) {
-                String weaponName = csvEntry.toString();
-                if (weaponName.toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-            }
-        }
-        return false;
+    private static boolean shouldDisplayByHandle(IndexedFile entry, WeaponCSVEntry csvEntry, String query) {
+        if (query.isEmpty() || DataTreeSearchController.matchesIndexedFile(entry, query)) return true;
+        return csvEntry != null && DataTreeSearchController.containsQuery(csvEntry.toString(), query);
     }
 
     private static boolean shouldDisplayBySlot(WeaponCSVEntry csvEntry) {
@@ -236,11 +224,13 @@ public class WeaponFilterPanel extends JPanel {
     static Map<String, List<shipeditor.persistence.database.IndexedFile>> getFilteredEntries() {
         List<shipeditor.persistence.database.IndexedFile> allWeapons = shipeditor.persistence.database.DatabaseQueryService.getFilesByType(shipeditor.utility.text.StringConstants.WEAPON_TYPE);
         Map<String, WeaponCSVEntry> weaponEntries = SettingsManager.getGameData().getAllWeaponEntries();
+        String query = currentTextFilter == null ? "" : currentTextFilter.strip().toLowerCase(Locale.ROOT);
 
         Map<String, List<shipeditor.persistence.database.IndexedFile>> filteredResult = new LinkedHashMap<>();
         for (shipeditor.persistence.database.IndexedFile entry : allWeapons) {
-            WeaponCSVEntry csvEntry = weaponEntries != null ? weaponEntries.get(entry.getEntityId()) : null;
-            if (shouldDisplayByHandle(entry) && 
+            WeaponCSVEntry csvEntry = weaponEntries != null && entry.getEntityId() != null
+                    ? weaponEntries.get(entry.getEntityId()) : null;
+            if (shouldDisplayByHandle(entry, csvEntry, query) &&
                 shouldDisplayByType(csvEntry) && 
                 shouldDisplayBySize(csvEntry) && 
                 shouldDisplayByTech(csvEntry) && 

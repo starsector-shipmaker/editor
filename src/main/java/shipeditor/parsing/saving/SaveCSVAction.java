@@ -11,132 +11,167 @@ import shipeditor.components.datafiles.entities.CSVEntry;
 import shipeditor.persistence.SettingsManager;
 import shipeditor.utility.Errors;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import javax.swing.JOptionPane;
+import shipeditor.components.datafiles.entities.ShipCSVEntry;
 import shipeditor.persistence.database.DatabaseQueryService;
 import shipeditor.representation.GameDataRepository;
+import shipeditor.utility.components.ToastManager;
 import shipeditor.utility.text.StringConstants;
 
 @Log4j2
 public class SaveCSVAction {
+
+    public static void prepareShipCsvFields(ShipCSVEntry entry) {
+        Path path = entry.getTableFilePath();
+        if (path == null) return;
+        try {
+            CsvSchema schema = getSchema(path, true);
+            if (schema != null) {
+                for (CsvSchema.Column column : schema) {
+                    String name = stripBom(column.getName());
+                    if (!"id".equalsIgnoreCase(name.trim())) entry.getRowData().putIfAbsent(name, "");
+                }
+            }
+        } catch (IOException e) {
+            log.error("Failed to load ship CSV columns for {}", path, e);
+        }
+    }
 
     public static void saveCSVEntry(CSVEntry entry) {
         if (entry == null || entry.getTableFilePath() == null) {
             return;
         }
         Path path = entry.getTableFilePath();
-        List<Map<String, String>> rawData = SettingsManager.getGameData().getRawCSVDataForPath(path);
-        CsvSchema schema = (CsvSchema) SettingsManager.getGameData().getCsvSchemaForPath(path);
-
-        if (rawData == null || schema == null) {
-            log.error("Cannot save CSV: raw data or schema is missing for path {}", path);
+        String rowId = entry.getID();
+        if (rowId == null || rowId.isBlank()) {
+            ToastManager.show("Enter an ID before saving the CSV row", ToastManager.ToastLevel.WARNING);
             return;
         }
+        GameDataRepository repository = SettingsManager.getGameData();
 
-        String rowId = entry.getID();
-        String cleanRowId = rowId != null ? rowId.trim() : null;
-        Map<String, String> row = findActiveRow(rawData, cleanRowId);
-        if (row != null) {
-            String rowKey = findRowIdKey(row);
-            row.putAll(entry.getRowData());
-            if (!"id".equals(rowKey) && rowId != null) {
-                row.put(rowKey, rowId);
-            }
-        } else {
-            log.info("Row with ID {} not found in raw data. Appending as new row.", rowId);
-            rawData.add(entry.getRowData());
-        }
-
-        Path fileNamePath = path.getFileName();
-        if (fileNamePath != null && fileNamePath.toString().equalsIgnoreCase(StringConstants.SHIP_DATA_CSV)) {
-            String warningMsg = getValidationWarningMessage(rawData);
-
-            if (warningMsg != null) {
-                int response = JOptionPane.showConfirmDialog(null, warningMsg, "CSV Validation Failed", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-                if (response != JOptionPane.YES_OPTION) {
-                    log.info("User cancelled saving ship_data.csv due to validation errors.");
-                    return;
-                }
-            }
-        }
         try {
-            CsvMapper mapper = new CsvMapper();
-
-            // Rebuild schema to ensure header is written
-            CsvSchema customFormat = schema.rebuild()
-                    .setUseHeader(true)
-                    .build();
-
-            // Custom serialization hack: force CsvMapper to follow our custom format
-            // by registering a module that modifies serialization behavior.
-            SimpleModule module = new SimpleModule();
-
-            @SuppressWarnings("unchecked")
-            Class<Map<?, ?>> mapClass = (Class<Map<?, ?>>) (Class<?>) Map.class;
-
-            module.addSerializer(mapClass, new JsonSerializer<Map<?, ?>>() {
-                @Override
-                public void serialize(Map<?, ?> value, JsonGenerator gen, SerializerProvider serializers)
-                        throws IOException {
-                    gen.writeStartObject();
-                    // Iterate over the keys to write out the data.
-                    // This custom serializer ensures we bypass any unwanted default map
-                    // serializations
-                    // and write exactly the entries expected by the CSV schema.
-                    for (Map.Entry<?, ?> mapEntry : value.entrySet()) {
-                        Object key = mapEntry.getKey();
-                        Object val = mapEntry.getValue();
-                        String fieldName = key.toString();
-                        if (customFormat.column(fieldName) == null) {
-                            if (customFormat.column("\uFEFF" + fieldName) != null) {
-                                fieldName = "\uFEFF" + fieldName;
-                            } else if (customFormat.column("\u00EF\u00BB\u00BF" + fieldName) != null) {
-                                fieldName = "\u00EF\u00BB\u00BF" + fieldName;
-                            }
-                        }
-                        if (val != null) {
-                            gen.writeStringField(fieldName, val.toString());
-                        } else {
-                            gen.writeStringField(fieldName, "");
-                        }
-                    }
-                    gen.writeEndObject();
-                }
-            });
-            mapper.registerModule(module);
-
-            File targetFile = path.toFile();
-            Path tempPath = path.resolveSibling(targetFile.getName() + ".tmp");
-            try {
-                mapper.writer(customFormat).writeValue(tempPath.toFile(), rawData);
-                try {
-                    Files.move(tempPath, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-                } catch (IOException atomicEx) {
-                    log.debug("Atomic move failed for {}, falling back to standard replace: {}", path, atomicEx.getMessage());
-                    Files.move(tempPath, path, StandardCopyOption.REPLACE_EXISTING);
-                }
-                DatabaseQueryService.clearCsvCache();
-                var layerManager = shipeditor.utility.overseers.StaticController.getLayerManager();
-                if (layerManager != null) layerManager.markCsvSaved(entry);
-                log.info("Saved CSV to {}", targetFile);
-            } finally {
-                try {
-                    Files.deleteIfExists(tempPath);
-                } catch (IOException cleanupEx) {
-                    log.debug("Temporary file cleanup for {}: {}", tempPath, cleanupEx.getMessage());
-                }
+            boolean newShipTable = entry instanceof ShipCSVEntry && canInitializeShipTable(path);
+            CsvSchema schema = getSchema(path, entry instanceof ShipCSVEntry);
+            List<Map<String, String>> rawData = newShipTable ? List.of() : repository.getRawCSVDataForPath(path);
+            if (rawData == null || schema == null || !hasIdColumn(schema)) {
+                log.error("Cannot save CSV because the rows or columns could not be read for {}", path);
+                ToastManager.show("Could not read CSV columns for " + path.getFileName(), ToastManager.ToastLevel.WARNING);
+                return;
             }
-        } catch (java.io.IOException e) {
+            List<Map<String, String>> updatedRows = updateRows(rawData, entry, rowId);
+            if (StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(path.getFileName().toString())
+                    && !confirmShipRows(updatedRows)) {
+                return;
+            }
+
+            writeTable(path, schema, updatedRows);
+            repository.putCachedCSVData(path, updatedRows, schema);
+            DatabaseQueryService.clearCsvCache();
+            var layerManager = shipeditor.utility.overseers.StaticController.getLayerManager();
+            if (layerManager != null) layerManager.markCsvSaved(entry);
+            log.info("Saved CSV to {}", path);
+            ToastManager.show("Saved " + path.getFileName(), ToastManager.ToastLevel.SUCCESS);
+        } catch (IOException e) {
             log.error("Failed to save CSV to {}", path, e);
             Errors.printToStream(e);
+            ToastManager.show("Could not save " + path.getFileName(), ToastManager.ToastLevel.WARNING);
+        }
+    }
+
+    private static CsvSchema getSchema(Path path, boolean shipEntry) throws IOException {
+        Path schemaPath = path;
+        if (shipEntry && canInitializeShipTable(path)) {
+            Path coreFolder = SettingsManager.getCoreFolderPath();
+            if (coreFolder == null) return null;
+            schemaPath = coreFolder.resolve(ShipCSVEntry.TABLE_PATH_IN_PACKAGE);
+        }
+        return (CsvSchema) SettingsManager.getGameData().getCsvSchemaForPath(schemaPath);
+    }
+
+    private static boolean canInitializeShipTable(Path path) throws IOException {
+        return StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(path.getFileName().toString())
+                && (Files.notExists(path) || (Files.isRegularFile(path) && Files.size(path) == 0));
+    }
+
+    private static boolean hasIdColumn(CsvSchema schema) {
+        for (CsvSchema.Column column : schema) {
+            if ("id".equalsIgnoreCase(stripBom(column.getName()).trim())) return true;
+        }
+        return false;
+    }
+
+    private static List<Map<String, String>> updateRows(List<Map<String, String>> rows, CSVEntry entry, String rowId) {
+        List<Map<String, String>> updated = new ArrayList<>(rows);
+        Map<String, String> existing = findActiveRow(rows, rowId);
+        Map<String, String> row = existing != null ? new LinkedHashMap<>(existing) : new LinkedHashMap<>();
+        row.putAll(entry.getRowData());
+        row.put(findRowIdKey(row), rowId);
+        if (existing != null) {
+            updated.set(rows.indexOf(existing), row);
+        } else {
+            updated.add(row);
+        }
+        return updated;
+    }
+
+    private static boolean confirmShipRows(List<Map<String, String>> rows) {
+        String warning = getValidationWarningMessage(rows);
+        if (warning == null) return true;
+        return JOptionPane.showConfirmDialog(null, warning, "CSV Validation Failed",
+                JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
+    }
+
+    private static void writeTable(Path path, CsvSchema schema, List<Map<String, String>> rows) throws IOException {
+        CsvSchema outputSchema = schema.withHeader();
+        CsvMapper mapper = new CsvMapper();
+        SimpleModule module = new SimpleModule();
+        @SuppressWarnings("unchecked")
+        Class<Map<?, ?>> mapClass = (Class<Map<?, ?>>) (Class<?>) Map.class;
+        module.addSerializer(mapClass, new JsonSerializer<Map<?, ?>>() {
+            @Override
+            public void serialize(Map<?, ?> row, JsonGenerator gen, SerializerProvider serializers) throws IOException {
+                gen.writeStartObject();
+                for (CsvSchema.Column column : outputSchema) {
+                    String name = column.getName();
+                    Object value = row.containsKey(name) ? row.get(name) : row.get(stripBom(name));
+                    if (value == null && "id".equalsIgnoreCase(stripBom(name).trim())) {
+                        value = row.get("id");
+                    }
+                    gen.writeStringField(name, value != null ? value.toString() : "");
+                }
+                gen.writeEndObject();
+            }
+        });
+        mapper.registerModule(module);
+
+        Path directory = path.toAbsolutePath().getParent();
+        Files.createDirectories(directory);
+        Path tempPath = Files.createTempFile(directory, path.getFileName().toString(), ".tmp");
+        log.debug("Writing {} CSV rows to {}", rows.size(), path);
+        try {
+            mapper.writer(outputSchema).writeValue(tempPath.toFile(), rows);
+            try {
+                Files.move(tempPath, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tempPath, path, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            try {
+                Files.deleteIfExists(tempPath);
+            } catch (IOException e) {
+                log.warn("Could not remove temporary CSV file {}", tempPath, e);
+            }
         }
     }
 
@@ -214,8 +249,7 @@ public class SaveCSVAction {
         if (id == null || id.isBlank() || id.trim().startsWith("#")) return false;
         String name = null;
         for (Map.Entry<String, String> cell : row.entrySet()) {
-            if (cell.getKey() != null && cell.getKey().replace("\uFEFF", "")
-                    .replace("\u00EF\u00BB\u00BF", "").trim().equalsIgnoreCase("name")) {
+            if (cell.getKey() != null && stripBom(cell.getKey()).trim().equalsIgnoreCase("name")) {
                 name = cell.getValue();
                 break;
             }
@@ -228,8 +262,7 @@ public class SaveCSVAction {
         if (row == null) return null;
         for (Map.Entry<String, String> cell : row.entrySet()) {
             if (cell.getKey() == null) continue;
-            String cleanKey = cell.getKey().replace("\uFEFF", "").replace("\u00EF\u00BB\u00BF", "").trim().toLowerCase(java.util.Locale.ROOT);
-            if ("id".equals(cleanKey)) {
+            if ("id".equalsIgnoreCase(stripBom(cell.getKey()).trim())) {
                 return cell.getValue();
             }
         }
@@ -239,11 +272,14 @@ public class SaveCSVAction {
     public static String findRowIdKey(Map<String, String> row) {
         if (row == null) return "id";
         for (String key : row.keySet()) {
-            String cleanKey = key.replace("\uFEFF", "").replace("\u00EF\u00BB\u00BF", "").trim().toLowerCase(java.util.Locale.ROOT);
-            if ("id".equals(cleanKey)) {
+            if ("id".equalsIgnoreCase(stripBom(key).trim())) {
                 return key;
             }
         }
         return "id";
+    }
+
+    private static String stripBom(String name) {
+        return name.replace("\uFEFF", "").replace("\u00EF\u00BB\u00BF", "");
     }
 }

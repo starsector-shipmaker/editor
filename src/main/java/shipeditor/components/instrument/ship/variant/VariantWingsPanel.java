@@ -16,6 +16,7 @@ import shipeditor.persistence.SettingsManager;
 import shipeditor.undo.EditDispatch;
 import shipeditor.utility.Utility;
 import shipeditor.utility.components.ComponentUtilities;
+import shipeditor.utility.components.dialog.DialogSearchField;
 import shipeditor.utility.overseers.StaticController;
 import shipeditor.utility.themes.Themes;
 import org.kordamp.ikonli.boxicons.BoxiconsRegular;
@@ -32,8 +33,7 @@ import javax.swing.JScrollBar;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
+import javax.swing.SwingUtilities;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -170,8 +170,16 @@ public class VariantWingsPanel extends JPanel {
 
         JTextField filterField = new JTextField();
         filterField.putClientProperty("JTextField.placeholderText", "Filter wings by name or ID...");
-        filterField.getDocument().addDocumentListener(
-                new WingFilterDocumentListener(filterField, pickerModel, pickerList, allWings));
+        Runnable applyPendingSearch = DialogSearchField.configure(filterField, () -> {
+            String query = filterField.getText().strip().toLowerCase(Locale.ROOT);
+            pickerModel.clear();
+            pickerModel.addAll(allWings.stream().filter(wing -> matchesWingSearch(wing, query)).toList());
+            if (!pickerModel.isEmpty()) pickerList.setSelectedIndex(0);
+        }, pickerList, () -> {
+            if (SwingUtilities.getAncestorOfClass(JOptionPane.class, pickerList) instanceof JOptionPane optionPane) {
+                optionPane.setValue(JOptionPane.OK_OPTION);
+            }
+        });
 
         JPanel dialogPanel = new JPanel(new BorderLayout(0, 6));
         dialogPanel.setPreferredSize(new Dimension(380, 320));
@@ -181,6 +189,7 @@ public class VariantWingsPanel extends JPanel {
         int option = JOptionPane.showConfirmDialog(this, dialogPanel, "Add Fighter Wing",
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (option == JOptionPane.OK_OPTION) {
+            applyPendingSearch.run();
             WingCSVEntry chosenWing = pickerList.getSelectedValue();
             if (chosenWing != null) {
                 StaticController.actOnCurrentVariant((shipLayer, variant) -> {
@@ -345,58 +354,12 @@ public class VariantWingsPanel extends JPanel {
         }
     }
 
-    private static final class WingFilterDocumentListener implements DocumentListener {
-        private final JTextField filterField;
-        private final DefaultListModel<WingCSVEntry> pickerModel;
-        private final JList<WingCSVEntry> pickerList;
-        private final List<WingCSVEntry> allWings;
-
-        WingFilterDocumentListener(JTextField filterField,
-                                   DefaultListModel<WingCSVEntry> pickerModel,
-                                   JList<WingCSVEntry> pickerList,
-                                   List<WingCSVEntry> allWings) {
-            this.filterField = filterField;
-            this.pickerModel = pickerModel;
-            this.pickerList = pickerList;
-            this.allWings = allWings;
-        }
-
-        private void applyFilter() {
-            String query = filterField.getText();
-            String normalized = query != null ? query.trim().toLowerCase(Locale.ROOT) : "";
-            pickerModel.clear();
-            for (WingCSVEntry entry : allWings) {
-                if (normalized.isEmpty()) {
-                    pickerModel.addElement(entry);
-                } else {
-                    String name = entry.getEntryName() != null
-                            ? entry.getEntryName().toLowerCase(Locale.ROOT) : "";
-                    String id = entry.getWingID() != null
-                            ? entry.getWingID().toLowerCase(Locale.ROOT) : "";
-                    if (name.contains(normalized) || id.contains(normalized)) {
-                        pickerModel.addElement(entry);
-                    }
-                }
-            }
-            if (!pickerModel.isEmpty()) {
-                pickerList.setSelectedIndex(0);
-            }
-        }
-
-        @Override
-        public void insertUpdate(DocumentEvent e) {
-            applyFilter();
-        }
-
-        @Override
-        public void removeUpdate(DocumentEvent e) {
-            applyFilter();
-        }
-
-        @Override
-        public void changedUpdate(DocumentEvent e) {
-            applyFilter();
-        }
+    private static boolean matchesWingSearch(WingCSVEntry wing, String query) {
+        if (query.isEmpty()) return true;
+        String name = wing.getEntryName();
+        String id = wing.getWingID();
+        return (name != null && name.toLowerCase(Locale.ROOT).contains(query))
+                || (id != null && id.toLowerCase(Locale.ROOT).contains(query));
     }
 
 }

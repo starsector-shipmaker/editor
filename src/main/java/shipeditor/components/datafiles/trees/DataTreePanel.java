@@ -59,6 +59,7 @@ public abstract class DataTreePanel extends JPanel {
 
     private boolean reloadQueued = true;
     private int batchGeneration;
+    private DataTreeSearchController searchController;
 
     protected DataTreePanel(String rootName) {
         this.setLayout(new BorderLayout());
@@ -217,7 +218,8 @@ public abstract class DataTreePanel extends JPanel {
 
     @SuppressWarnings("WeakerAccess")
     protected JPanel createSearchContainer() {
-        return new DataTreeSearchController(this, tree).createSearchContainer();
+        searchController = new DataTreeSearchController(this, tree);
+        return searchController.createSearchContainer();
     }
 
     static GridBagConstraints getDefaultConstraints() {
@@ -293,16 +295,22 @@ public abstract class DataTreePanel extends JPanel {
 
         final int currentGeneration = batchGeneration;
         java.util.concurrent.CompletableFuture.supplyAsync(this::buildTreeNodesBackground)
-                .thenAccept(packageRoots -> javax.swing.SwingUtilities.invokeLater(() -> {
+                .whenComplete((packageRoots, failure) -> javax.swing.SwingUtilities.invokeLater(() -> {
                     if (currentGeneration != batchGeneration) return;
                     root.removeAllChildren();
-                    if (packageRoots != null) {
+                    if (failure != null) {
+                        log.error("Failed to populate {}", root, failure);
+                        root.add(new DefaultMutableTreeNode("Unable to load entries"));
+                    } else if (packageRoots != null) {
                         for (DefaultMutableTreeNode node : packageRoots) {
                             root.add(node);
                         }
                     }
                     sortAndExpandTree();
-                    onTreePopulated();
+                    if (failure == null) {
+                        onTreePopulated();
+                        if (searchController != null) searchController.selectFirstMatch();
+                    }
                     getTree().repaint();
                 }));
     }

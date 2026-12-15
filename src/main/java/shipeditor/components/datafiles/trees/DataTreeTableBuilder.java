@@ -19,6 +19,7 @@ import javax.swing.table.TableCellEditor;
 import java.awt.GridLayout;
 import java.awt.Point;
 import java.awt.event.MouseEvent;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
 import java.util.Map;
@@ -165,16 +166,25 @@ public class DataTreeTableBuilder {
         JPanel buttonsContainer = new JPanel();
         buttonsContainer.setLayout(new GridLayout(1, 3));
 
+        Path tablePath = entry.getTableFilePath();
         JButton openTableButton = new JButton(StringManager.getString("OPEN_TABLE"));
+        openTableButton.setEnabled(tablePath != null);
         openTableButton.addActionListener(e -> {
-            Path toOpen = entry.getTableFilePath();
-            FileUtilities.openPathInDesktop(toOpen);
+            if (Files.isRegularFile(tablePath)) {
+                FileUtilities.openPathInDesktop(tablePath);
+            } else {
+                shipeditor.utility.components.ToastManager.show("Save the CSV before opening it");
+            }
         });
         buttonsContainer.add(openTableButton);
 
         JButton openFolderButton = new JButton(StringManager.getString("OPEN_FOLDER"));
+        openFolderButton.setEnabled(tablePath != null || entry.getPackageFolderPath() != null);
         openFolderButton.addActionListener(e -> {
-            Path toOpen = entry.getTableFilePath().getParent();
+            Path toOpen = tablePath != null ? tablePath.getParent() : null;
+            if (toOpen == null || !Files.isDirectory(toOpen)) {
+                toOpen = entry.getPackageFolderPath();
+            }
             if (toOpen != null) {
                 FileUtilities.openPathInDesktop(toOpen);
             }
@@ -182,6 +192,7 @@ public class DataTreeTableBuilder {
         buttonsContainer.add(openFolderButton);
 
         JButton saveCsvButton = new JButton(StringManager.getString("SAVE_CSV"));
+        saveCsvButton.setEnabled(tablePath != null);
         saveCsvButton.addActionListener(e -> shipeditor.communication.EventBus.publish(
                 new shipeditor.communication.events.files.FileEvents.CSVSaveQueued(entry)
         ));

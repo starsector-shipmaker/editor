@@ -102,30 +102,24 @@ public class ShipFilterPanel extends JPanel {
     static Map<String, List<IndexedFile>> getFilteredEntries() {
         List<IndexedFile> allShips = DatabaseQueryService.getFilesByType(shipeditor.utility.text.StringConstants.SHIP_TYPE);
         Map<String, ShipCSVEntry> shipEntries = SettingsManager.getGameData().getAllShipEntries();
+        String query = currentTextFilter == null ? "" : currentTextFilter.strip().toLowerCase(Locale.ROOT);
         
         Map<String, List<IndexedFile>> filteredResult = new LinkedHashMap<>();
         for (IndexedFile entry : allShips) {
-            if (shouldDisplayByHandle(entry, shipEntries) && shouldDisplayByType(entry, shipEntries) && shouldDisplayBySize(entry, shipEntries)) {
+            if (shouldDisplayByHandle(entry, shipEntries, query)
+                    && shouldDisplayByType(entry, shipEntries) && shouldDisplayBySize(entry, shipEntries)) {
                 filteredResult.computeIfAbsent(entry.getModId(), k -> new ArrayList<>()).add(entry);
             }
         }
         return filteredResult;
     }
 
-    private static boolean shouldDisplayByHandle(IndexedFile entry, Map<String, ShipCSVEntry> shipEntries) {
-        if (currentTextFilter == null || currentTextFilter.isEmpty()) return true;
-        String currentInput = currentTextFilter.toLowerCase(Locale.ROOT);
-        
-        if (entry.getEntityName() != null && entry.getEntityName().toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-        if (entry.getEntityId() != null && entry.getEntityId().toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-        if (entry.getDesignation() != null && entry.getDesignation().toLowerCase(Locale.ROOT).contains(currentInput)) return true;
-
-        // Also search by the ship's display name from CSV
+    private static boolean shouldDisplayByHandle(IndexedFile entry, Map<String, ShipCSVEntry> shipEntries, String query) {
+        if (query.isEmpty() || DataTreeSearchController.matchesIndexedFile(entry, query)) return true;
         if (shipEntries != null && entry.getEntityId() != null) {
             ShipCSVEntry csvEntry = shipEntries.get(entry.getEntityId());
             if (csvEntry != null) {
-                String shipName = csvEntry.getShipName();
-                if (shipName != null && shipName.toLowerCase(Locale.ROOT).contains(currentInput)) return true;
+                return DataTreeSearchController.containsQuery(csvEntry.getShipName(), query);
             }
         }
         

@@ -9,7 +9,6 @@ import shipeditor.persistence.SettingsManager;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.RepresentationEnums.HullSize;
 import shipeditor.utility.components.ComponentUtilities;
-import shipeditor.utility.components.widgets.SimpleDocumentListener;
 import shipeditor.utility.themes.Themes;
 
 import javax.swing.BorderFactory;
@@ -26,7 +25,6 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
@@ -40,8 +38,6 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
@@ -89,7 +85,7 @@ public class PickHullmodDialog extends JPanel {
 
     private final Map<HullmodCSVEntry, ImageIcon> listIconCache = new HashMap<>();
 
-    private HullmodCSVEntry selectedHullmod;
+    private final Runnable applyPendingSearch;
 
     public PickHullmodDialog(HullSize currentShipSize, Path shipPackage, Runnable onDoubleClick) {
         this(currentShipSize, shipPackage, null, false, onDoubleClick);
@@ -112,17 +108,19 @@ public class PickHullmodDialog extends JPanel {
         this.add(createFilterPanel(), BorderLayout.PAGE_START);
         this.add(createCenterSplitPane(), BorderLayout.CENTER);
 
+        applyPendingSearch = DialogSearchField.configure(searchField, this::applyFilters, hullmodList, this::confirmSelection);
         this.applyFilters();
-
-        SwingUtilities.invokeLater(() -> {
-            if (searchField != null) {
-                searchField.requestFocusInWindow();
-            }
-        });
     }
 
     public HullmodCSVEntry getSelectedHullmod() {
-        return selectedHullmod != null ? selectedHullmod : hullmodList.getSelectedValue();
+        applyPendingSearch.run();
+        return hullmodList.getSelectedValue();
+    }
+
+    private void confirmSelection() {
+        if (getSelectedHullmod() != null && onDoubleClick != null) {
+            onDoubleClick.run();
+        }
     }
 
     private boolean shouldIncludeHullmod(HullmodCSVEntry mod) {
@@ -185,29 +183,14 @@ public class PickHullmodDialog extends JPanel {
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.weightx = 0;
-        row1.add(new JLabel(StringManager.getString("SEARCH_1")), gbc);
+        JLabel searchLabel = new JLabel(StringManager.getString("SEARCH_1"));
+        row1.add(searchLabel, gbc);
 
         gbc.gridx = 1;
         gbc.weightx = 0.55;
         searchField = new JTextField();
+        searchLabel.setLabelFor(searchField);
         searchField.setToolTipText(StringManager.getString("FILTER_HULLMODS_BY_ID_NAME_DESCRIPTION_OR_TAGS"));
-        searchField.getDocument().addDocumentListener(new SimpleDocumentListener(this::applyFilters));
-        searchField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_DOWN && hullmodList != null && listModel.getSize() > 0) {
-                    hullmodList.requestFocusInWindow();
-                    if (hullmodList.getSelectedIndex() == -1) {
-                        hullmodList.setSelectedIndex(0);
-                    }
-                } else if (e.getKeyCode() == KeyEvent.VK_ENTER && onDoubleClick != null) {
-                    selectedHullmod = hullmodList.getSelectedValue();
-                    if (selectedHullmod != null) {
-                        onDoubleClick.run();
-                    }
-                }
-            }
-        });
         row1.add(searchField, gbc);
 
         gbc.gridx = 2;
@@ -266,12 +249,12 @@ public class PickHullmodDialog extends JPanel {
         hullmodList = new JList<>(listModel);
         hullmodList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         hullmodList.setCellRenderer(new HullmodRichCellRenderer());
+        hullmodList.setFixedCellWidth(470);
+        hullmodList.setFixedCellHeight(Math.max(24, hullmodList.getFontMetrics(hullmodList.getFont()).getHeight()) + 6);
 
         hullmodList.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
-                HullmodCSVEntry selected = hullmodList.getSelectedValue();
-                this.selectedHullmod = selected;
-                updatePreview(selected);
+                updatePreview(hullmodList.getSelectedValue());
             }
         });
 
@@ -279,22 +262,7 @@ public class PickHullmodDialog extends JPanel {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    selectedHullmod = hullmodList.getSelectedValue();
-                    if (selectedHullmod != null && onDoubleClick != null) {
-                        onDoubleClick.run();
-                    }
-                }
-            }
-        });
-
-        hullmodList.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
-                    selectedHullmod = hullmodList.getSelectedValue();
-                    if (selectedHullmod != null && onDoubleClick != null) {
-                        onDoubleClick.run();
-                    }
+                    confirmSelection();
                 }
             }
         });
@@ -447,12 +415,11 @@ public class PickHullmodDialog extends JPanel {
     }
 
     private void applyFilters() {
-        String filterText = searchField != null ? searchField.getText().trim().toLowerCase(Locale.ROOT) : "";
+        String filterText = searchField.getText().strip().toLowerCase(Locale.ROOT);
         String selectedPackage = packageComboBox != null ? (String) packageComboBox.getSelectedItem() : null;
         String selectedCategory = categoryComboBox != null ? (String) categoryComboBox.getSelectedItem() : null;
 
-        listModel.clear();
-        int matched = 0;
+        List<HullmodCSVEntry> matches = new ArrayList<>();
 
         for (HullmodCSVEntry mod : allIndexedHullmods) {
             String modId = mod.getID() != null ? mod.getID().toLowerCase(Locale.ROOT) : "";
@@ -506,18 +473,18 @@ public class PickHullmodDialog extends JPanel {
                 }
             }
 
-            listModel.addElement(mod);
-            matched++;
+            matches.add(mod);
         }
 
+        listModel.clear();
+        listModel.addAll(matches);
         if (countLabel != null) {
-            countLabel.setText(StringManager.getString("HULLMODS_1") + matched + " of " + allIndexedHullmods.size());
+            countLabel.setText(StringManager.getString("HULLMODS_1") + matches.size() + " of " + allIndexedHullmods.size());
         }
 
         if (!listModel.isEmpty()) {
             hullmodList.setSelectedIndex(0);
         } else {
-            selectedHullmod = null;
             updatePreview(null);
         }
     }

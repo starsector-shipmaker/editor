@@ -29,8 +29,6 @@ import javax.swing.ToolTipManager;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Container;
@@ -41,8 +39,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.ActionListener;
 import java.awt.event.HierarchyEvent;
-import java.awt.event.KeyAdapter;
-import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
@@ -68,7 +64,7 @@ public class PickWeaponDialog extends JPanel {
     private JLabel countLabel;
 
     private WeaponPreviewPanel previewPanel;
-    private WeaponCSVEntry selectedWeapon;
+    private final Runnable applyPendingSearch;
     private boolean okGuardInstalled;
 
     public PickWeaponDialog(WeaponSlotPoint slotPoint, Runnable onDoubleClick) {
@@ -84,6 +80,7 @@ public class PickWeaponDialog extends JPanel {
         this.add(createFilterPanel(), BorderLayout.PAGE_START);
         this.add(createCenterSplitPane(), BorderLayout.CENTER);
 
+        applyPendingSearch = DialogSearchField.configure(searchField, this::applyFilters, weaponList, this::confirmSelection);
         this.applyFilters();
 
         this.addHierarchyListener(e -> {
@@ -102,7 +99,8 @@ public class PickWeaponDialog extends JPanel {
     }
 
     public WeaponCSVEntry getSelectedWeapon() {
-        return selectedWeapon != null ? selectedWeapon : weaponList.getSelectedValue();
+        applyPendingSearch.run();
+        return weaponList.getSelectedValue();
     }
 
     private Optional<String> getIncompatibilityReason(WeaponCSVEntry weapon) {
@@ -113,7 +111,7 @@ public class PickWeaponDialog extends JPanel {
     }
 
     private void confirmSelection() {
-        selectedWeapon = weaponList.getSelectedValue();
+        WeaponCSVEntry selectedWeapon = getSelectedWeapon();
         if (selectedWeapon == null || onDoubleClick == null) {
             return;
         }
@@ -226,37 +224,15 @@ public class PickWeaponDialog extends JPanel {
         gbc.gridx = 0;
         gbc.gridy = 0;
         gbc.weightx = 0;
-        row1.add(new JLabel(StringManager.getString("SEARCH_1")), gbc);
+        JLabel searchLabel = new JLabel(StringManager.getString("SEARCH_1"));
+        row1.add(searchLabel, gbc);
 
         gbc.gridx = 1;
         gbc.weightx = 0.55;
         searchField = new JTextField();
+        searchLabel.setLabelFor(searchField);
         searchField.setToolTipText(StringManager.getString("FILTER_WEAPONS_BY_ID_OR_NAME_SUBSTRING"));
-        searchField.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent e) { applyFilters(); }
-            @Override public void removeUpdate(DocumentEvent e) { applyFilters(); }
-            @Override public void changedUpdate(DocumentEvent e) { applyFilters(); }
-        });
-        searchField.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_DOWN && weaponList != null && listModel.getSize() > 0) {
-                    weaponList.requestFocusInWindow();
-                    if (weaponList.getSelectedIndex() == -1) {
-                        weaponList.setSelectedIndex(0);
-                    }
-                } else if (e.getKeyCode() == KeyEvent.VK_ENTER && onDoubleClick != null) {
-                    confirmSelection();
-                }
-            }
-        });
         row1.add(searchField, gbc);
-
-        SwingUtilities.invokeLater(() -> {
-            if (searchField != null) {
-                searchField.requestFocusInWindow();
-            }
-        });
 
         gbc.gridx = 2;
         gbc.weightx = 0;
@@ -313,13 +289,14 @@ public class PickWeaponDialog extends JPanel {
         weaponList.setCellRenderer(new WeaponRichCellRenderer(
                 entry -> catalog.getPackageName(entry, "Core"),
                 this::getIncompatibilityReason));
+        // Fixed cell dimensions keep Swing from rendering every result to measure the list.
+        weaponList.setFixedCellWidth(460);
+        weaponList.setFixedCellHeight(Math.max(28, weaponList.getFontMetrics(weaponList.getFont()).getHeight()) + 4);
         ToolTipManager.sharedInstance().registerComponent(weaponList);
 
         weaponList.addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
-                WeaponCSVEntry selected = weaponList.getSelectedValue();
-                this.selectedWeapon = selected;
-                updatePreview(selected);
+                updatePreview(weaponList.getSelectedValue());
             }
         });
 
@@ -327,15 +304,6 @@ public class PickWeaponDialog extends JPanel {
             @Override
             public void mouseClicked(MouseEvent e) {
                 if (e.getClickCount() == 2) {
-                    confirmSelection();
-                }
-            }
-        });
-
-        weaponList.addKeyListener(new KeyAdapter() {
-            @Override
-            public void keyPressed(KeyEvent e) {
-                if (e.getKeyCode() == KeyEvent.VK_ENTER) {
                     confirmSelection();
                 }
             }
@@ -371,9 +339,7 @@ public class PickWeaponDialog extends JPanel {
 
         List<WeaponCSVEntry> filtered = catalog.filter(criteria, slotPoint);
         listModel.clear();
-        for (WeaponCSVEntry weapon : filtered) {
-            listModel.addElement(weapon);
-        }
+        listModel.addAll(filtered);
 
         if (countLabel != null) {
             countLabel.setText(StringManager.getString("SHOWING") + filtered.size() + " of " + catalog.getTotalCount());

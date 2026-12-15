@@ -5,6 +5,8 @@ import shipeditor.utility.text.StringManager;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.log4j.Log4j2;
 import org.apache.commons.collections4.map.ListOrderedMap;
+import shipeditor.communication.EventBus;
+import shipeditor.communication.events.files.FileEvents.HullTreeReloadQueued;
 import shipeditor.components.ComponentEnums.CoordsDisplayMode;
 import shipeditor.components.viewer.entities.BoundPoint;
 import shipeditor.components.viewer.entities.ShieldCenterPoint;
@@ -21,6 +23,7 @@ import shipeditor.components.viewer.layers.ship.data.ShipHull;
 import shipeditor.components.viewer.painters.points.ship.*;
 import shipeditor.components.viewer.painters.points.ship.features.InstalledFeature;
 import shipeditor.parsing.FileUtilities;
+import shipeditor.parsing.loading.IndexScannerTask.IndexOutcome;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.ship.*;
 import shipeditor.representation.RepresentationEnums.HullSize;
@@ -102,7 +105,7 @@ final class SaveHullAction {
                 SaveActionUtilities.mergeUnrecognizedProperties(result, toSerialize.getUnrecognizedProperties(), HullSpecFile.class);
                 toSerialize.setFilePath(result.toPath());
                 objectMapper.writeValue(result, toSerialize);
-                SaveActionUtilities.indexSavedFile(result.toPath(), StringConstants.SHIP_TYPE,
+                IndexOutcome indexOutcome = SaveActionUtilities.indexSavedFile(result.toPath(), StringConstants.SHIP_TYPE,
                         shipeditor.representation.DocumentChangeManager.DocumentType.HULL, shipLayer);
                 GameDataRepository.putSpec(toSerialize);
                 ShipCSVEntry csvEntry = GameDataRepository.retrieveShipCSVEntryByID(toSerialize.getHullId());
@@ -111,6 +114,9 @@ final class SaveHullAction {
                 }
                 var layerManager = StaticController.getViewer().getLayerManager();
                 layerManager.markSaved(shipLayer, "hull");
+                if (indexOutcome == IndexOutcome.INDEXED) {
+                    EventBus.publish(new HullTreeReloadQueued());
+                }
                 ToastManager.show("Saved " + result.getName() + " to " + result, ToastManager.ToastLevel.SUCCESS);
             } catch (IOException e) {
                 log.error(errorMessage, result.getName(), e);

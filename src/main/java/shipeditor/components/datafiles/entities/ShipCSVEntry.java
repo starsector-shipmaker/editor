@@ -39,6 +39,8 @@ import org.joml.Matrix4f;
 @SuppressFBWarnings({"EI_EXPOSE_REP", "EI_EXPOSE_REP2", "MS_EXPOSE_REP"})
 public class ShipCSVEntry implements LayerableEntry, InstallableEntry {
 
+    public static final Path TABLE_PATH_IN_PACKAGE = Path.of("data", StringConstants.HULLS, StringConstants.SHIP_DATA_CSV);
+
     @Getter
     private final Map<String, String> rowData;
 

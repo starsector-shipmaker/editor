@@ -20,7 +20,7 @@ public final class SaveActionUtilities {
     private SaveActionUtilities() {
     }
 
-    static void indexSavedFile(Path path, String type, DocumentType documentType, Object document) {
+    static IndexScannerTask.IndexOutcome indexSavedFile(Path path, String type, DocumentType documentType, Object document) {
         IndexScannerTask.IndexOutcome outcome = IndexScannerTask.indexSavedFile(path, type);
         var manager = StaticController.getLayerManager();
         if (manager != null) manager.recordIndexOutcome(document, documentType, path, outcome);
@@ -28,6 +28,7 @@ public final class SaveActionUtilities {
             ToastManager.show("Saved " + path.getFileName() + ", but updating the database index failed",
                     ToastManager.ToastLevel.WARNING);
         }
+        return outcome;
     }
 
     @SuppressWarnings("unchecked")

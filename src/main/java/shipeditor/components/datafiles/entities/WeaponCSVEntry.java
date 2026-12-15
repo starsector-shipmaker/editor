@@ -191,17 +191,15 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
     }
 
     public WeaponSize getSize() {
-        WeaponSpecFile loadedSpec = getSpecFile();
-        if (loadedSpec != null) {
-            WeaponSize val = loadedSpec.getSize();
-            if (val != null) return val;
-        }
+        getSpecFile();
+        WeaponSize size = getKnownSize();
+        return size != null ? size : WeaponSize.SMALL;
+    }
+
+    public WeaponSize getKnownSize() {
+        if (specFile != null && specFile.getSize() != null) return specFile.getSize();
         String sizeString = this.rowData.get("size");
-        if (sizeString != null) {
-            WeaponSize val = WeaponSize.value(sizeString);
-            if (val != null) return val;
-        }
-        return WeaponSize.SMALL; // Fallback
+        return sizeString != null ? WeaponSize.value(sizeString) : null;
     }
 
     public WeaponSprites getSprites() {

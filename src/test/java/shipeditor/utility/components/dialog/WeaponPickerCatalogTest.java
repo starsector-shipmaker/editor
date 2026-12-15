@@ -2,6 +2,8 @@ package shipeditor.utility.components.dialog;
 
 import org.junit.jupiter.api.Test;
 import shipeditor.components.datafiles.entities.WeaponCSVEntry;
+import shipeditor.representation.weapon.WeaponEnums.WeaponType;
+import shipeditor.representation.weapon.WeaponSpecFile;
 import shipeditor.utility.text.StringConstants;
 
 import java.nio.file.Path;
@@ -67,5 +69,22 @@ class WeaponPickerCatalogTest {
         assertEquals("Starsector Core", options[1]);
         assertEquals("Alpha Mod", options[2]);
         assertEquals("Zeta Mod", options[3]);
+    }
+
+    @Test
+    void checksWeaponSpecsOnlyForTextMatches() {
+        WeaponCSVEntry neverMatched = new WeaponCSVEntry(Map.of("id", "pulselaser", "name", "Pulse Laser"), null, null) {
+            @Override
+            public WeaponType getType() {
+                throw new AssertionError("Search should skip specs outside the text results");
+            }
+        };
+        WeaponCSVEntry rail = createWeapon("railgun", "Railgun");
+        WeaponSpecFile spec = new WeaponSpecFile();
+        spec.setType(WeaponType.BALLISTIC);
+        rail.setSpecFile(spec);
+        WeaponPickerCatalog catalog = new WeaponPickerCatalog(List.of(neverMatched, rail), Map.of(), null);
+        var criteria = new WeaponPickerCatalog.FilterCriteria("  RAILGUN  ", null, "Ballistic", "All Sizes", false);
+        assertEquals(List.of(rail), catalog.filter(criteria, null));
     }
 }

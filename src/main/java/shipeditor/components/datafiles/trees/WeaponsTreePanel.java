@@ -26,24 +26,16 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
-import javax.swing.JTextField;
 import javax.swing.JTree;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import javax.swing.text.Document;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.MutableTreeNode;
 import javax.swing.tree.TreePath;
 import java.awt.Component;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
-import java.awt.Insets;
 import java.awt.event.ActionEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
-import shipeditor.utility.components.UIConstants;
 import shipeditor.communication.events.components.ComponentEvents.SelectWeaponDataEntry;
 import shipeditor.communication.events.files.FileEvents.WeaponTreeReloadQueued;
 
@@ -92,7 +84,7 @@ public class WeaponsTreePanel extends DataTreePanel {
                         setIcon(null);
                     }
                     String title = entry.toString();
-                    var size = entry.getSize();
+                    var size = entry.getKnownSize();
                     if (size != null) {
                         title = "[" + size.getDisplayedName() + "] " + title;
                     }
@@ -206,8 +198,9 @@ public class WeaponsTreePanel extends DataTreePanel {
 
     @Override
     protected void onTreePopulated() {
-        if (autoExpandNodes) {
-            this.expandAllNodes();
+        String query = WeaponFilterPanel.getCurrentTextFilter();
+        if (autoExpandNodes || (query != null && !query.isBlank())) {
+            expandAllNodes();
         }
     }
 
@@ -221,30 +214,14 @@ public class WeaponsTreePanel extends DataTreePanel {
         infoPanel.repaint();
     }
 
+    @Override
     protected JPanel createSearchContainer() {
-        JPanel searchContainer = new JPanel(new GridBagLayout());
-        searchContainer.setBorder(UIConstants.EMPTY_BORDER);
-        JTextField searchField = this.getTextField();
-        GridBagConstraints gridBagConstraints = new GridBagConstraints();
-        gridBagConstraints.fill = GridBagConstraints.HORIZONTAL;
-        gridBagConstraints.weightx = 1.0;
-        gridBagConstraints.insets = new Insets(0, 0, 0, 0);
-        searchContainer.add(searchField, gridBagConstraints);
-        return searchContainer;
-    }
-
-    private JTextField getTextField() {
-        JTextField searchField = new JTextField();
-        searchField.putClientProperty("JTextField.placeholderText", "Filter weapons...");
-        searchField.setToolTipText(StringManager.getString("INPUT_IS_CHECKED_AGAINST_DISPLAYED_FILENAME_AND_WEAPON_ID_AS_A_SUBSTRING"));
-        javax.swing.Timer timer = new javax.swing.Timer(300, e -> {
-            WeaponFilterPanel.setCurrentTextFilter(searchField.getText());
-            this.reload();
-        });
-        timer.setRepeats(false);
-        Document document = searchField.getDocument();
-        document.addDocumentListener(new SearchFieldDocumentListener(timer));
-        return searchField;
+        return DataTreeSearchController.createFilterContainer("Filter weapons...",
+                StringManager.getString("INPUT_IS_CHECKED_AGAINST_DISPLAYED_FILENAME_AND_WEAPON_ID_AS_A_SUBSTRING"),
+                WeaponFilterPanel.getCurrentTextFilter(), query -> {
+                    WeaponFilterPanel.setCurrentTextFilter(query);
+                    queueReload();
+                });
     }
 
     @Override
@@ -498,11 +475,4 @@ public class WeaponsTreePanel extends DataTreePanel {
         }
     }
 
-    private static class SearchFieldDocumentListener implements DocumentListener {
-        private final javax.swing.Timer timer;
-        SearchFieldDocumentListener(javax.swing.Timer timer) { this.timer = timer; }
-        @Override public void insertUpdate(DocumentEvent e) { timer.restart(); }
-        @Override public void removeUpdate(DocumentEvent e) { timer.restart(); }
-        @Override public void changedUpdate(DocumentEvent e) { timer.restart(); }
-    }
 }

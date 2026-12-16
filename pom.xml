@@ -328,35 +328,6 @@
                 </executions>
             </plugin>
             <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <version>3.1.0</version>
-                <executions>
-                    <execution>
-                        <id>exec</id>
-                        <goals>
-                            <goal>exec</goal>
-                        </goals>
-                        <configuration>
-                            <executable>java</executable>
-                            <longClasspath>true</longClasspath>
-                            <arguments>
-                                <argument>-Xmx4g</argument>
-                                <argument>-XX:+UseG1GC</argument>
-                                <argument>-XX:+UseStringDeduplication</argument>
-                                <argument>-XX:MinHeapFreeRatio=10</argument>
-                                <argument>-XX:MaxHeapFreeRatio=20</argument>
-                                <argument>-Dsun.awt.noerasebackground=true</argument>
-                                <argument>-Dsun.java2d.noddraw=true</argument>
-                                <argument>-cp</argument>
-                                <classpath/>
-                                <argument>shipeditor.Main</argument>
-                            </arguments>
-                        </configuration>
-                    </execution>
-                </executions>
-            </plugin>
-            <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-shade-plugin</artifactId>
                 <version>3.6.2</version>
@@ -374,7 +345,7 @@
                             <goal>shade</goal>
                         </goals>
                         <configuration>
-                            <outputFile>${project.basedir}/ship_editor.jar</outputFile>
+                            <outputFile>${project.build.directory}/ship_editor.jar</outputFile>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <transformers>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
@@ -406,6 +377,50 @@
                                     </excludes>
                                 </filter>
                             </filters>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>exec</id>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>java</executable>
+                            <longClasspath>true</longClasspath>
+                            <arguments>
+                                <argument>-Xmx4g</argument>
+                                <argument>-XX:+UseG1GC</argument>
+                                <argument>-XX:+UseStringDeduplication</argument>
+                                <argument>-XX:MinHeapFreeRatio=10</argument>
+                                <argument>-XX:MaxHeapFreeRatio=20</argument>
+                                <argument>-Dsun.awt.noerasebackground=true</argument>
+                                <argument>-Dsun.java2d.noddraw=true</argument>
+                                <argument>-cp</argument>
+                                <classpath/>
+                                <argument>shipeditor.Main</argument>
+                            </arguments>
+                        </configuration>
+                    </execution>
+                    <execution>
+                        <id>publish-editor-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>exec</goal>
+                        </goals>
+                        <configuration>
+                            <executable>${java.home}/bin/java</executable>
+                            <arguments>
+                                <argument>${project.basedir}/.mvn/PublishJar.java</argument>
+                                <argument>${project.build.directory}/ship_editor.jar</argument>
+                                <argument>${project.basedir}/ship_editor.jar</argument>
+                            </arguments>
                         </configuration>
                     </execution>
                 </executions>

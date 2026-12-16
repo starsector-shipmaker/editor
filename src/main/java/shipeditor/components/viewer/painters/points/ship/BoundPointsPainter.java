@@ -10,6 +10,8 @@ import shipeditor.communication.BusEventListener;
 import shipeditor.communication.EventBus;
 import shipeditor.communication.events.viewer.points.PointEvents.BoundPointsSorted;
 import shipeditor.components.ComponentEnums.EditorInstrument;
+import shipeditor.components.viewer.control.BoundsPlacement;
+import shipeditor.components.viewer.control.BoundsPlacement.Tool;
 import shipeditor.components.viewer.control.ControlPredicates;
 import shipeditor.components.viewer.entities.BaseWorldPoint;
 import shipeditor.components.viewer.entities.BoundPoint;
@@ -52,10 +54,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
     private List<BoundPoint> boundPoints;
 
     @Getter
-    private static boolean appendBoundHotkeyPressed;
-
-    @Getter
-    private static boolean insertBoundHotkeyPressed;
+    private final BoundsPlacement placement = new BoundsPlacement();
 
     private static final int APPEND_BOUND_HOTKEY = KeyEvent.VK_SHIFT;
     private static final int INSERT_BOUND_HOTKEY = KeyEvent.VK_CONTROL;
@@ -122,7 +121,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
     }
 
     private void initHotkeys() {
-        this.subscribeHotkeyPair(APPEND_BOUND_HOTKEY, INSERT_BOUND_HOTKEY, BoundPointsPainter::setHotkeyState);
+        this.subscribeHotkeyPair(APPEND_BOUND_HOTKEY, INSERT_BOUND_HOTKEY, placement::setHotkey);
     }
 
     private void initPointListening() {
@@ -139,7 +138,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
         ShipPainter parentLayer = (ShipPainter) this.getParentLayer();
         Point2D position = event.position();
         boolean mirrorMode = ControlPredicates.isMirrorModeEnabled();
-        if (insertBoundHotkeyPressed) {
+        if (placement.activeTool() == Tool.INSERT) {
             if (boundPoints.size() >= 2) {
                 BoundPoint preceding = getInsertBefore(position);
                 BoundPoint wrapped = new BoundPoint(position, parentLayer);
@@ -160,7 +159,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
             } else {
                 commencePointAppend(position, parentLayer, mirrorMode);
             }
-        } else if (appendBoundHotkeyPressed) {
+        } else if (placement.activeTool() == Tool.ADD) {
             commencePointAppend(position, parentLayer, mirrorMode);
         }
     }
@@ -190,14 +189,6 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
         }
         else {
             throwIllegalPoint();
-        }
-    }
-
-    private static void setHotkeyState(boolean isAppendHotkey, boolean state) {
-        if (isAppendHotkey) {
-            appendBoundHotkeyPressed = state;
-        } else {
-            insertBoundHotkeyPressed = state;
         }
     }
 
@@ -248,8 +239,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
 
         this.drawBoundLine(shapeRenderer, prev, first, Color.GREEN, alpha);
 
-        boolean hotkeyPressed = appendBoundHotkeyPressed || insertBoundHotkeyPressed;
-        if (isInteractionEnabled() && hotkeyPressed) {
+        if (showPlacementPreview()) {
             this.paintCreationGuidelines(shapeRenderer, worldToScreen, prev, first, alpha);
         }
     }
@@ -269,7 +259,13 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
         org.lwjgl.opengl.GL11.glLineWidth(GraphicConstants.LINE_WIDTH_DEFAULT);
     }
 
+    private boolean showPlacementPreview() {
+        return isInteractionEnabled() && placement.activeTool() != Tool.SELECT
+                && StaticController.getViewer().isCursorInViewer();
+    }
+
     private void paintIfBoundsEmpty(ShapeRenderer shapeRenderer, AffineTransform worldToScreen) {
+        if (!showPlacementPreview()) return;
         AffineTransform screenToWorld = StaticController.getScreenToWorld();
         Point2D finalWorldCursor = screenToWorld.transform(StaticController.getRawCursor(), null);
         if (ControlPredicates.isCursorSnappingEnabled()) {
@@ -277,8 +273,6 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
             finalWorldCursor = Utility.correctAdjustedCursor(cursor, screenToWorld);
         }
         Point2D worldCounterpart = this.createCounterpartPosition(finalWorldCursor);
-        boolean hotkeyPressed = appendBoundHotkeyPressed || insertBoundHotkeyPressed;
-        if (!isInteractionEnabled() || !hotkeyPressed) return;
         float alpha = this.getPaintOpacity();
         if (ControlPredicates.isMirrorModeEnabled()) {
             Point2D adjustedScreenCursor = worldToScreen.transform(finalWorldCursor, null);
@@ -296,7 +290,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
         Point2D worldCounterpart = this.createCounterpartPosition(finalWorldCursor);
         Point2D adjustedScreenCounterpart = worldToScreen.transform(worldCounterpart, null);
         boolean mirrorMode = ControlPredicates.isMirrorModeEnabled();
-        if (appendBoundHotkeyPressed) {
+        if (placement.activeTool() == Tool.ADD || boundPoints.size() < 2) {
             if (mirrorMode) {
                 this.drawBoundLine(shapeRenderer, prev, finalScreenCursor, BOUND_LINE, alpha);
                 this.drawBoundLine(shapeRenderer, finalScreenCursor, adjustedScreenCounterpart, BOUND_LINE, alpha);
@@ -306,7 +300,7 @@ public final class BoundPointsPainter extends MirrorablePointPainter {
                 this.drawGuidelines(shapeRenderer, prev, first, finalScreenCursor, alpha);
             }
         }
-        else if (insertBoundHotkeyPressed) {
+        else if (placement.activeTool() == Tool.INSERT) {
             this.handleInsertionGuidelines(shapeRenderer, worldToScreen,
                     finalWorldCursor, worldCounterpart, alpha);
         }

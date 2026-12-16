@@ -116,6 +116,7 @@ public class HotkeyHelpPainter implements OpenGLPainter {
                 String insertHint = "Insert point: CTRL + LMB";
                 String removeHint = "Remove point: Backspace";
                 hints.add(removeHint);
+                hints.add("Finish placing points: Esc");
                 hints.add(insertHint);
                 hints.add(addPointHotkey);
                 hints.add(pointPositionHotkey);

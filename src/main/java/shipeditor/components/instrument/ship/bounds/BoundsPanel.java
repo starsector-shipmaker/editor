@@ -5,6 +5,16 @@ import shipeditor.utility.text.StringManager;
 import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import lombok.Getter;
+import shipeditor.communication.events.viewer.ViewerRepaintQueued;
+import shipeditor.communication.events.viewer.points.PointEvents.InstrumentModeChanged;
+import shipeditor.components.viewer.control.BoundsPlacement.Tool;
+import javax.swing.ButtonGroup;
+import javax.swing.JToggleButton;
+import shipeditor.communication.events.viewer.control.ControlEvents.ViewerRawKeyPressed;
+import javax.swing.MenuSelectionManager;
+import javax.swing.text.JTextComponent;
+import java.awt.GridLayout;
+import java.awt.event.KeyEvent;
 import shipeditor.communication.EventBus;
 import shipeditor.components.ComponentEnums.EditorInstrument;
 import shipeditor.components.instrument.ship.AbstractShipPropertiesPanel;
@@ -47,7 +57,27 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
 
     private PointLocationWidget selectedBoundWidget;
 
+    private BoundPointsPainter toolPainter;
+    private JToggleButton selectButton;
+    private JLabel toolHint;
+
     public BoundsPanel() {
+        EventBus.subscribe(this, InstrumentModeChanged.class, event -> {
+            if (event.newMode() != EditorInstrument.BOUNDS && toolPainter != null) {
+                selectTool(Tool.SELECT);
+            }
+        });
+        // The OpenGL canvas receives AWT key events even when Swing bindings are bypassed.
+        EventBus.subscribe(this, ViewerRawKeyPressed.class, event -> {
+            KeyEvent key = event.keyEvent();
+            if (key.getKeyCode() == KeyEvent.VK_ESCAPE && toolPainter != null && toolPainter.isInteractionEnabled()
+                    && !(key.getComponent() instanceof JTextComponent)
+                    && MenuSelectionManager.defaultManager().getSelectedPath().length == 0
+                    && toolPainter.getPlacement().activeTool() != Tool.SELECT) {
+                selectTool(Tool.SELECT);
+                key.consume();
+            }
+        });
         this.initPointListeners();
     }
 
@@ -88,6 +118,7 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
         DefaultListModel<BoundPoint> newModel = new DefaultListModel<>();
 
         if (!(layerPainter instanceof ShipPainter shipPainter) || shipPainter.isUninitialized()) {
+            bindTools(null);
             this.model = newModel;
             this.boundList.setModel(newModel);
 
@@ -99,6 +130,7 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
         }
 
         BoundPointsPainter newBoundsPainter = shipPainter.getBoundsPainter();
+        bindTools(newBoundsPainter);
         newModel.addAll(newBoundsPainter.getPointsIndex());
 
         this.model = newModel;
@@ -130,6 +162,7 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
         topContainer.add(topWidgetsPanel, BorderLayout.PAGE_START);
         selectedBoundWidget = createSelectedBoundLocationWidget();
         topContainer.add(selectedBoundWidget, BorderLayout.CENTER);
+        topContainer.add(createPlacementTools(), BorderLayout.PAGE_END);
         this.add(topContainer, BorderLayout.PAGE_START);
 
         JPanel centerContainer = new JPanel(new BorderLayout());
@@ -173,6 +206,55 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
         return createShipVisibilityWidget(ShipPainter::getBoundsPainter, "BOUNDS_VIEW");
     }
 
+    private JPanel createPlacementTools() {
+        JPanel panel = new JPanel(new BorderLayout(0, 4));
+        panel.setBorder(new EmptyBorder(4, 4, 6, 4));
+        JPanel buttons = new JPanel(new GridLayout(1, 3, 4, 0));
+        ButtonGroup group = new ButtonGroup();
+        for (Tool tool : Tool.values()) {
+            JToggleButton button = new JToggleButton(switch (tool) {
+                case SELECT -> "Select";
+                case ADD -> "Add";
+                case INSERT -> "Insert";
+            });
+            if (tool == Tool.SELECT) selectButton = button;
+            button.setToolTipText(toolHintFor(tool));
+            button.addActionListener(event -> selectTool(tool));
+            button.setEnabled(false);
+            registerWidgetListeners(button, layer -> button.setEnabled(false), layer -> button.setEnabled(true));
+            group.add(button);
+            buttons.add(button);
+        }
+        selectButton.setSelected(true);
+        toolHint = new JLabel(toolHintFor(Tool.SELECT), JLabel.CENTER);
+        panel.add(buttons, BorderLayout.CENTER);
+        panel.add(toolHint, BorderLayout.PAGE_END);
+        return panel;
+    }
+
+    private static String toolHintFor(Tool tool) {
+        return switch (tool) {
+            case SELECT -> "Shift+click to add · Ctrl+click to insert";
+            case ADD -> "Click to append · Esc to finish";
+            case INSERT -> "Click near an edge to insert · Esc to finish";
+        };
+    }
+
+    private void bindTools(BoundPointsPainter painter) {
+        if (toolPainter == painter) return;
+        selectTool(Tool.SELECT);
+        toolPainter = painter;
+    }
+
+    private void selectTool(Tool tool) {
+        if (tool == Tool.SELECT) selectButton.setSelected(true);
+        toolHint.setText(toolHintFor(tool));
+        if (toolPainter != null) {
+            toolPainter.getPlacement().select(tool);
+            EventBus.publish(new ViewerRepaintQueued());
+        }
+    }
+
     private PointLocationWidget createSelectedBoundLocationWidget() {
         return new BoundLocationWidget(this);
     }
@@ -201,6 +283,7 @@ public class BoundsPanel extends AbstractShipPropertiesPanel {
             newBounds.add(new BoundPoint(point, shipPainter));
         }
 
+        selectTool(Tool.SELECT);
         shipeditor.undo.EditDispatch.postBoundsReplaced(boundsPainter, oldBounds, newBounds);
     }
 

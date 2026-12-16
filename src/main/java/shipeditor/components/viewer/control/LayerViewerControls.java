@@ -181,6 +181,18 @@ public final class LayerViewerControls implements ViewerControl {
         }
     }
 
+    private boolean isPlacingBound(MouseEvent event) {
+        if (StaticController.getEditorMode() != EditorInstrument.BOUNDS
+                || !(parentViewer.getSelectedLayer() instanceof ShipPainter ship) || ship.isUninitialized()) {
+            return false;
+        }
+        var bounds = ship.getBoundsPainter();
+        if (bounds == null || !bounds.isInteractionEnabled()) return false;
+        BoundsPlacement placement = bounds.getPlacement();
+        placement.updateModifiers(event.getModifiersEx());
+        return placement.activeTool() != BoundsPlacement.Tool.SELECT && !event.isAltDown();
+    }
+
     @Override
     public void mousePressed(MouseEvent e) {
         Point point = e.getPoint();
@@ -215,6 +227,11 @@ public final class LayerViewerControls implements ViewerControl {
         this.pointDragActive = CanvasInteractionPolicy.canDragPoints(clickedPainter);
 
         if (SwingUtilities.isLeftMouseButton(e)) {
+            if (clickedPoint == null && isPlacingBound(e)) {
+                EventBus.publish(new PointCreationQueued(resolveWorldPosition(point)));
+                parentViewer.setRepaintQueued();
+                return;
+            }
             CanvasInteractionPolicy.PressAction pressAction = CanvasInteractionPolicy.resolveLeftPress(
                     clickedPoint != null, e.isShiftDown(), e.isControlDown(), StaticController.getEditorMode());
             log.debug("Left press resolved to {} (drag allowed: {})", pressAction, this.pointDragActive);
@@ -245,7 +262,7 @@ public final class LayerViewerControls implements ViewerControl {
             }
         }
 
-        if (e.getButton() == MouseEvent.BUTTON1) {
+        if (e.getButton() == MouseEvent.BUTTON1 && StaticController.getEditorMode() != EditorInstrument.BOUNDS) {
             if (clickedPoint == null) {
                 publishMousePressWithPosition(e, point);
             } else if (e.isControlDown()) {
@@ -339,7 +356,7 @@ public final class LayerViewerControls implements ViewerControl {
     @Override
     public void mouseMoved(MouseEvent e) {
         this.previousPoint.setLocation(e.getX(), e.getY());
-        boolean selectionHoldActive = e.isControlDown() && ControlPredicates.isSelectionHoldingEnabled();
+        boolean selectionHoldActive = isPlacingBound(e) || e.isControlDown() && ControlPredicates.isSelectionHoldingEnabled();
         if (ControlPredicates.getSelectionMode() == PointSelectionMode.CLOSEST && !selectionHoldActive
                 && !ControlPredicates.LAYER_SELECT_PREDICATE.test(e)) {
             EventBus.publish(new PointSelectQueued(null));

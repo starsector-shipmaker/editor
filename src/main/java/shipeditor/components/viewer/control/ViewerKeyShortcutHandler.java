@@ -56,7 +56,7 @@ final class ViewerKeyShortcutHandler {
         Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         boolean isTextFieldFocused = focusOwner instanceof JTextComponent;
 
-        if (keyCode == LAYER_DRAG_HOTKEY) {
+        if (keyCode == LAYER_DRAG_HOTKEY && StaticController.getEditorMode() != EditorInstrument.BOUNDS) {
             resetHandCursor.run();
             parentViewer.setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
             parentViewer.setRepaintQueued();

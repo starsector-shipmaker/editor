@@ -99,6 +99,46 @@ class ModSelectionDialogTest {
     }
 
     @Test
+    void escapeDismissesStartupSelectionWithSearchTextEntered() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(),
+                "Startup selector requires a display");
+
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            ModSelectionDialog dialog = new ModSelectionDialog(null);
+            javax.swing.JTextField field = findSearchField(dialog);
+            assertNotNull(field);
+            field.setText("mod-a");
+            var escape = javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0);
+            assertNull(field.getInputMap().get(escape), "Search must leave Escape available to the window");
+            var root = dialog.getRootPane();
+            Object binding = root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(escape);
+            assertNotNull(binding);
+            var dismiss = root.getActionMap().get(binding);
+            assertNotNull(dismiss);
+            javax.swing.SwingUtilities.invokeLater(() -> dismiss.actionPerformed(
+                    new java.awt.event.ActionEvent(root, java.awt.event.ActionEvent.ACTION_PERFORMED, "escape")));
+            try {
+                assertFalse(dialog.showDialog(), "Escape must return without requesting indexing");
+                assertFalse(dialog.isDisplayable());
+                assertNull(SettingsManager.getSettings().getPackage("mod-a-folder"), "Escape must not save the draft");
+            } finally {
+                dialog.dispose();
+            }
+        });
+    }
+
+    private static javax.swing.JTextField findSearchField(java.awt.Container container) {
+        for (java.awt.Component component : container.getComponents()) {
+            if (component instanceof javax.swing.JTextField field) return field;
+            if (component instanceof java.awt.Container child) {
+                var field = findSearchField(child);
+                if (field != null) return field;
+            }
+        }
+        return null;
+    }
+
+    @Test
     void testModSelectionDialogInitializesAndAppliesCorrectly() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeFalse(java.awt.GraphicsEnvironment.isHeadless(), "Skip UI dialog test in headless mode");
 

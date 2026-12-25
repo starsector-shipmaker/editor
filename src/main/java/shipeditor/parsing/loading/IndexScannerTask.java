@@ -18,6 +18,7 @@ import java.nio.file.Paths;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.util.concurrent.CancellationException;
 import java.util.*;
 import java.util.stream.Stream;
 
@@ -222,6 +223,7 @@ public final class IndexScannerTask {
         Map<String, DatabaseQueryService.ModInfo> existingModsMap = DatabaseQueryService.getScannedModsMap();
 
         for (Path folder : targetsToScan) {
+            FileLoading.checkIndexingCancelled();
             Path fileNamePath = folder.getFileName();
             if (fileNamePath == null) continue;
             String modId = fileNamePath.toString();
@@ -258,6 +260,7 @@ public final class IndexScannerTask {
 
         // If the database contains extra mods that physically no longer exist, an update is needed to purge them
         for (Map.Entry<String, DatabaseQueryService.ModInfo> entry : existingModsMap.entrySet()) {
+            FileLoading.checkIndexingCancelled();
             if (!Files.exists(Path.of(entry.getValue().folderPath()))) {
                 log.info("isUpdateNeeded: found physically deleted mod in DB: {}", entry.getKey());
                 return true;
@@ -309,6 +312,7 @@ public final class IndexScannerTask {
      * Executes the scanning process. To be run asynchronously during startup.
      */
     public static void scanAndIndexAll(boolean promptUser) {
+        FileLoading.checkIndexingCancelled();
         boolean firstRun = !DatabaseManager.isDatabaseValid() || DatabaseManager.isDatabaseEmpty();
         log.info("Checking if background mod indexing is needed. First run: {}", firstRun);
         long scanStartTime = System.currentTimeMillis();
@@ -336,6 +340,7 @@ public final class IndexScannerTask {
 
         // Purge obsolete/deleted mod packages from the database index
         for (Map.Entry<String, DatabaseQueryService.ModInfo> entry : existingModsMap.entrySet()) {
+            FileLoading.checkIndexingCancelled();
             String dbModId = entry.getKey();
             if (!Files.exists(Path.of(entry.getValue().folderPath()))) {
                 if (SettingsManager.isDeveloperModeEnabled()) {
@@ -348,6 +353,7 @@ public final class IndexScannerTask {
         long currentScanTime = System.currentTimeMillis();
 
         for (Path folder : targetsToScan) {
+            FileLoading.checkIndexingCancelled();
             Path fileNamePath = folder.getFileName();
             if (fileNamePath == null) continue;
             String modId = fileNamePath.toString();
@@ -395,10 +401,15 @@ public final class IndexScannerTask {
 
                         scanModFolder(conn, folder, modId, staleMetadata);
                         
+                        FileLoading.checkIndexingCancelled();
                         conn.commit();
                         // Invalidate CSV cache for this mod so next CSV load re-parses from disk.
                         DatabaseQueryService.deleteCsvCacheForMod(modId);
                         log.info("Successfully indexed mod package: {}", modId);
+                    } catch (CancellationException e) {
+                        conn.rollback();
+                        log.debug("Stopped indexing mod package and rolled back transaction: {}", modId);
+                        throw e;
                     } catch (Exception e) {
                         conn.rollback();
                         log.error("Failed to index mod package: {}, rolled back transaction", modId, e);
@@ -454,6 +465,7 @@ public final class IndexScannerTask {
 
             List<File> files = allFiles.getOrDefault(ext, Collections.emptyList());
             for (File file : files) {
+                FileLoading.checkIndexingCancelled();
                 String absPath = file.getAbsolutePath();
                 activePaths.add(absPath);
 
@@ -471,6 +483,7 @@ public final class IndexScannerTask {
         // Parallel metadata extraction — ObjectMapper is thread-safe for reads.
         List<ParsedFileEntry> parsedEntries = parseRequests.parallelStream()
                 .map(req -> {
+                    FileLoading.checkIndexingCancelled();
                     try {
                         EntityMetadata metadata = extractEntityMetadata(req.file, req.type, mapper);
                         String fileBaseName = req.file.getName().replace("." + req.ext, "");
@@ -490,6 +503,7 @@ public final class IndexScannerTask {
         try (PreparedStatement pstmt = conn.prepareStatement(upsertFileSql)) {
             int batchCount = 0;
             for (ParsedFileEntry parsed : parsedEntries) {
+                FileLoading.checkIndexingCancelled();
                 pstmt.setString(1, parsed.uuid.toString());
                 pstmt.setString(2, modId);
                 pstmt.setString(3, parsed.metadata.id() != null ? parsed.metadata.id() : parsed.entityName);

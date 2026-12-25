@@ -21,6 +21,7 @@ import shipeditor.components.viewer.layers.LayerManager;
 import shipeditor.components.viewer.layers.ViewerLayer;
 import shipeditor.components.viewer.layers.ship.ShipLayer;
 
+import javax.swing.SwingUtilities;
 import javax.swing.JFrame;
 import javax.swing.Timer;
 import javax.swing.ToolTipManager;
@@ -168,9 +169,32 @@ public final class PrimaryWindow extends JFrame {
         this.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent e) {
-                confirmExit();
+                requestExit();
             }
         });
+    }
+
+    private boolean confirmingExit;
+
+    private void requestExit() {
+        if (confirmingExit) return;
+        confirmingExit = true;
+        try {
+            confirmExit();
+        } finally {
+            confirmingExit = false;
+        }
+    }
+
+    private void installDesktopQuitHandler() {
+        if (!java.awt.Desktop.isDesktopSupported()) return;
+        java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
+        if (desktop.isSupported(java.awt.Desktop.Action.APP_QUIT_HANDLER)) {
+            desktop.setQuitHandler((event, response) -> {
+                response.cancelQuit();
+                SwingUtilities.invokeLater(this::requestExit);
+            });
+        }
     }
 
     private void confirmExit() {
@@ -215,6 +239,7 @@ public final class PrimaryWindow extends JFrame {
     }
 
     void showGUI() {
+        installDesktopQuitHandler();
         this.setVisible(true);
         ToastManager.attach(this);
         EventBus.publish(new WindowGUIShowConfirmed());

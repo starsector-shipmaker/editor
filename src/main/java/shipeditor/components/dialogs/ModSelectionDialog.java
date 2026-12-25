@@ -16,15 +16,21 @@ import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
 import java.awt.*;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.HashSet;
+import java.util.concurrent.ExecutionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -114,9 +120,9 @@ public class ModSelectionDialog extends JDialog {
     // Visible for testing
     SwingWorker<List<String>, Void> fetchWorker;
 
-    public ModSelectionDialog(Frame owner) {
-        super(owner, "Select Mods to Index", true);
-        initUI();
+    public ModSelectionDialog(Window owner) {
+        super(owner, StringManager.getString("SELECT_MODS_TO_INDEX"), ModalityType.APPLICATION_MODAL);
+        initUI(owner == null);
     }
 
     public boolean showDialog() {
@@ -128,10 +134,24 @@ public class ModSelectionDialog extends JDialog {
     private JTextField searchField;
     private JPanel checkboxContainer;
 
-    private void initUI() {
+    private JLabel emptyLabel;
+    private JButton selectShownButton;
+    private JButton clearShownButton;
+    private JButton syncGameButton;
+    private JButton refreshDiskButton;
+    private JButton saveButton;
+    private boolean syncing;
+
+    private void initUI(boolean startup) {
+        setDefaultCloseOperation(DISPOSE_ON_CLOSE);
+        if (startup) {
+            setType(Window.Type.NORMAL);
+            var icon = ModSelectionDialog.class.getResource("/icon.png");
+            if (icon != null) setIconImage(new ImageIcon(icon).getImage());
+        }
         setLayout(new BorderLayout(10, 10));
-        setMinimumSize(new Dimension(400, 500));
-        setSize(560, 680);
+        setMinimumSize(new Dimension(520, 430));
+        setSize(700, 650);
         setLocationRelativeTo(getOwner());
 
         // Header Panel
@@ -154,7 +174,9 @@ public class ModSelectionDialog extends JDialog {
         // Search Filter Field
         searchField = new JTextField();
         searchField.putClientProperty("JTextField.placeholderText", "Search by name, ID, author, or folder...");
-        DialogSearchField.configure(searchField, this::filterCheckboxes, null, null);
+        searchField.putClientProperty("JTextField.showClearButton", true);
+        searchField.getAccessibleContext().setAccessibleName("Search mods");
+        Runnable applyPendingFilter = DialogSearchField.configure(searchField, this::filterCheckboxes, null, null);
         headerPanel.add(searchField, BorderLayout.SOUTH);
 
         add(headerPanel, BorderLayout.NORTH);
@@ -164,7 +186,8 @@ public class ModSelectionDialog extends JDialog {
         checkboxContainer.setLayout(new BoxLayout(checkboxContainer, BoxLayout.Y_AXIS));
         checkboxContainer.setBorder(new EmptyBorder(8, 12, 8, 12));
 
-        rebuildModList();
+        emptyLabel = new JLabel();
+        emptyLabel.setBorder(new EmptyBorder(12, 8, 12, 8));
 
         JScrollPane scrollPane = new JScrollPane(checkboxContainer);
         scrollPane.getVerticalScrollBar().setUnitIncrement(16);
@@ -174,81 +197,77 @@ public class ModSelectionDialog extends JDialog {
         JPanel bottomPanel = new JPanel(new BorderLayout(5, 5));
         bottomPanel.setBorder(new EmptyBorder(8, 16, 12, 16));
 
-        // Quick Tools Bar (Select All / Deselect All / Sync)
-        JPanel toolsBar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 0));
-        JButton selectAllBtn = new JButton(StringManager.getString("SELECT_ALL_1"));
-        selectAllBtn.addActionListener(e -> {
-            setAllModsSelected(true);
-            updateStatusLabel();
-        });
-        toolsBar.add(selectAllBtn);
+        JPanel toolsBar = new JPanel(new GridLayout(0, 2, 6, 4));
+        selectShownButton = new JButton("Select shown");
+        selectShownButton.addActionListener(event -> setShownModsSelected(true, applyPendingFilter));
+        toolsBar.add(selectShownButton);
 
-        JButton deselectAllBtn = new JButton(StringManager.getString("DESELECT_ALL_1"));
-        deselectAllBtn.addActionListener(e -> {
-            setAllModsSelected(false);
-            updateStatusLabel();
-        });
-        toolsBar.add(deselectAllBtn);
+        clearShownButton = new JButton("Deselect shown");
+        clearShownButton.addActionListener(event -> setShownModsSelected(false, applyPendingFilter));
+        toolsBar.add(clearShownButton);
 
-        // Action Buttons Bar
+        syncGameButton = new JButton(StringManager.getString("SYNC_FROM_GAME"));
+        syncGameButton.setToolTipText(StringManager.getString("IMPORT_ENABLED_MODS_FROM_STARSECTOR_S_ENABLED_MODS_JSON"));
+        syncGameButton.addActionListener(event -> fetchFromEnabledMods());
+        toolsBar.add(syncGameButton);
+
+        refreshDiskButton = new JButton(StringManager.getString("REFRESH_DISK"));
+        refreshDiskButton.setToolTipText(StringManager.getString("RESCAN_THE_MODS_FOLDER_FOR_NEWLY_ADDED_OR_DELETED_MODS"));
+        refreshDiskButton.addActionListener(event -> rebuildModList());
+        toolsBar.add(refreshDiskButton);
+
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        JButton closeButton = new JButton(startup ? "Continue to editor" : StringManager.getString("CANCEL"));
+        closeButton.setToolTipText(startup ? "Open the editor with your saved selection (Esc)" : "Discard changes (Esc)");
+        closeButton.addActionListener(event -> dispose());
+        buttonPanel.add(closeButton);
 
-        JButton saveButton = new JButton(StringManager.getString("INDEX_SELECTED_MODS"));
-        saveButton.setFont(saveButton.getFont().deriveFont(Font.BOLD, 13f));
-        saveButton.setForeground(new Color(0, 120, 215));
-        saveButton.addActionListener(e -> {
+        saveButton = new JButton(StringManager.getString("INDEX_SELECTED_MODS"));
+        saveButton.setFont(saveButton.getFont().deriveFont(Font.BOLD));
+        saveButton.addActionListener(event -> {
             applySelection();
-            saveButton.setEnabled(false);
-            saveButton.setText(StringManager.getString("SCANNING"));
-            
-            // The actual scanning is delegated to FileLoading.loadGameData() 
-            // which is triggered by the caller when this dialog returns true.
             resultIsLoad = true;
             dispose();
         });
-
-        JButton syncGameBtn = new JButton(StringManager.getString("SYNC_FROM_GAME"));
-        syncGameBtn.setToolTipText(StringManager.getString("IMPORT_ENABLED_MODS_FROM_STARSECTOR_S_ENABLED_MODS_JSON"));
-        syncGameBtn.addActionListener(e -> fetchFromEnabledMods(saveButton));
-        toolsBar.add(syncGameBtn);
-
-        JButton refreshDiskBtn = new JButton(StringManager.getString("REFRESH_DISK"));
-        refreshDiskBtn.setToolTipText(StringManager.getString("RESCAN_THE_MODS_FOLDER_FOR_NEWLY_ADDED_OR_DELETED_MODS"));
-        refreshDiskBtn.addActionListener(e -> {
-            SettingsManager.invalidateModCache();
-            rebuildModList();
-        });
-        toolsBar.add(refreshDiskBtn);
-
         buttonPanel.add(saveButton);
+        getRootPane().setDefaultButton(saveButton);
 
-        JButton closeButton = new JButton(StringManager.getString("CANCEL"));
-        closeButton.addActionListener(e -> {
-            resultIsLoad = false;
-            dispose();
+        KeyStroke escape = KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0);
+        getRootPane().getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(escape, "dismissModSelection");
+        getRootPane().getActionMap().put("dismissModSelection", new AbstractAction() {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                dispose();
+            }
         });
-        buttonPanel.add(closeButton);
+        searchField.getInputMap().remove(escape);
 
         statusLabel = new JLabel();
-        updateStatusLabel();
 
         JPanel southContent = new JPanel(new BorderLayout(5, 8));
         southContent.add(toolsBar, BorderLayout.NORTH);
 
-        JPanel actionRow = new JPanel(new BorderLayout());
-        actionRow.add(statusLabel, BorderLayout.WEST);
-        actionRow.add(buttonPanel, BorderLayout.EAST);
+        JPanel actionRow = new JPanel(new BorderLayout(0, 4));
+        actionRow.add(statusLabel, BorderLayout.NORTH);
+        actionRow.add(buttonPanel, BorderLayout.SOUTH);
         southContent.add(actionRow, BorderLayout.SOUTH);
 
         bottomPanel.add(southContent, BorderLayout.CENTER);
         add(bottomPanel, BorderLayout.SOUTH);
 
+        rebuildModList();
         if (settings.getDataPackages() == null || settings.getDataPackages().isEmpty()) {
-            fetchFromEnabledMods(saveButton);
+            String folder = settings.getModFolderPath();
+            if (folder != null && Files.isRegularFile(Paths.get(folder, "enabled_mods.json"))) {
+                fetchFromEnabledMods();
+            }
         }
     }
 
     private void rebuildModList() {
+        log.debug("Refreshing the mod index selector");
+        Map<String, Boolean> pendingSelection = new HashMap<>();
+        modCheckboxes.forEach((folder, box) -> pendingSelection.put(folder, box.isSelected()));
         checkboxContainer.removeAll();
         modCheckboxes.clear();
         modCardPanels.clear();
@@ -267,13 +286,20 @@ public class ModSelectionDialog extends JDialog {
             modMetadataMap.put(folderName, info);
 
             GameDataPackage pkg = settings.getPackage(folderName);
-            boolean isEnabled = (pkg == null) || !pkg.isDisabled();
+            boolean isEnabled = pendingSelection.getOrDefault(folderName, pkg == null || !pkg.isDisabled());
 
             JPanel cardPanel = createModCardPanel(info, isEnabled);
             modCardPanels.put(folderName, cardPanel);
-            checkboxContainer.add(cardPanel);
+
         }
         
+        List<ModInfo> sortedMods = new ArrayList<>(modMetadataMap.values());
+        sortedMods.sort(Comparator.comparing(ModInfo::getName, String.CASE_INSENSITIVE_ORDER)
+                .thenComparing(ModInfo::getFolderName));
+        for (ModInfo mod : sortedMods) {
+            checkboxContainer.add(modCardPanels.get(mod.getFolderName()));
+        }
+        checkboxContainer.add(emptyLabel);
         filterCheckboxes();
     }
 
@@ -287,6 +313,7 @@ public class ModSelectionDialog extends JDialog {
         card.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         JCheckBox checkBox = new JCheckBox("", isEnabled);
+        checkBox.getAccessibleContext().setAccessibleName(info.getName());
         checkBox.addActionListener(e -> updateStatusLabel());
         modCheckboxes.put(info.getFolderName(), checkBox);
         card.add(checkBox, BorderLayout.WEST);
@@ -306,6 +333,15 @@ public class ModSelectionDialog extends JDialog {
         sb.append("Folder: <i>").append(escapeHtml(info.getFolderName())).append("</i></font></html>");
 
         JLabel detailsLabel = new JLabel(sb.toString());
+        detailsLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        detailsLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1) {
+                    checkBox.doClick(0);
+                }
+            }
+        });
         card.add(detailsLabel, BorderLayout.CENTER);
 
         return card;
@@ -328,24 +364,27 @@ public class ModSelectionDialog extends JDialog {
                 card.setVisible(visible);
             }
         }
+        emptyLabel.setText(modCheckboxes.isEmpty() ? "No indexable mods found." : "No mods match your search.");
+        emptyLabel.setVisible(modCardPanels.values().stream().noneMatch(Component::isVisible));
         checkboxContainer.revalidate();
         checkboxContainer.repaint();
         updateStatusLabel();
     }
 
-    private void setAllModsSelected(boolean selected) {
-        modCheckboxes.values().forEach(cb -> cb.setSelected(selected));
+    private void setShownModsSelected(boolean selected, Runnable applyPendingFilter) {
+        applyPendingFilter.run();
+        modCheckboxes.forEach((folder, box) -> {
+            if (modCardPanels.get(folder).isVisible()) box.setSelected(selected);
+        });
+        updateStatusLabel();
     }
 
     private void updateStatusLabel() {
-        if (statusLabel == null) return;
-        long selectedCount = modCheckboxes.values().stream().filter(cb -> cb.isSelected()).count();
-        String selected = String.format("Selected: %d / %d mods", selectedCount, modCheckboxes.size());
-        if (!searchField.getText().isBlank()) {
-            long visibleCount = modCardPanels.values().stream().filter(Component::isVisible).count();
-            selected += String.format(" (%d shown)", visibleCount);
-        }
-        statusLabel.setText(selected);
+        long selectedCount = modCheckboxes.values().stream().filter(JCheckBox::isSelected).count();
+        long visibleCount = modCardPanels.values().stream().filter(Component::isVisible).count();
+        selectShownButton.setEnabled(!syncing && visibleCount > 0);
+        clearShownButton.setEnabled(!syncing && visibleCount > 0);
+        statusLabel.setText(String.format("%d selected · %d of %d shown", selectedCount, visibleCount, modCheckboxes.size()));
     }
 
     private void applySelection() {
@@ -375,73 +414,76 @@ public class ModSelectionDialog extends JDialog {
         SettingsManager.updateFileFromRuntime();
     }
 
-    private void fetchFromEnabledMods(JButton saveBtn) {
-        String modFolderPath = settings.getModFolderPath();
-        if (modFolderPath == null || modFolderPath.isEmpty()) return;
+    private void setSyncing(boolean syncing) {
+        this.syncing = syncing;
+        syncGameButton.setEnabled(!syncing);
+        refreshDiskButton.setEnabled(!syncing);
+        saveButton.setEnabled(!syncing);
+        saveButton.setText(StringManager.getString(syncing ? "SYNCING" : "INDEX_SELECTED_MODS"));
+        modCheckboxes.values().forEach(box -> box.setEnabled(!syncing));
+        updateStatusLabel();
+    }
 
-        File enabledModsFile = Paths.get(modFolderPath, "enabled_mods.json").toFile();
-        if (!enabledModsFile.exists()) {
+    private void fetchFromEnabledMods() {
+        String modFolderPath = settings.getModFolderPath();
+        File enabledModsFile = modFolderPath == null || modFolderPath.isBlank() ? null
+                : Paths.get(modFolderPath, "enabled_mods.json").toFile();
+        if (enabledModsFile == null || !enabledModsFile.isFile()) {
+            statusLabel.setText("Could not find enabled_mods.json in the mods folder.");
             return;
         }
 
-        saveBtn.setEnabled(false);
-        saveBtn.setText(StringManager.getString("SYNCING"));
-
+        log.debug("Importing enabled mods from {}", enabledModsFile);
+        setSyncing(true);
+        Map<String, ModInfo> mods = Map.copyOf(modMetadataMap);
         fetchWorker = new SwingWorker<>() {
             @Override
-            protected List<String> doInBackground() {
-                List<String> foldersToEnable = new ArrayList<>();
-                try {
-                    ObjectMapper mapper = SettingsManager.getMapperForSettingsFile();
-                    JsonNode rootNode = mapper.readTree(enabledModsFile);
-                    JsonNode enabledModsNode = rootNode.get("enabledMods");
-
-                    if (enabledModsNode != null && enabledModsNode.isArray()) {
-                        java.util.Set<String> enabledSet = new java.util.HashSet<>();
-                        for (JsonNode modNode : enabledModsNode) {
-                            if (modNode != null && modNode.isTextual()) {
-                                enabledSet.add(modNode.asText().trim().toLowerCase(java.util.Locale.ROOT));
-                            }
-                        }
-
-                        for (Map.Entry<String, ModInfo> entry : modMetadataMap.entrySet()) {
-                            String folderName = entry.getKey();
-                            ModInfo info = entry.getValue();
-
-                            boolean isEnabledInGame = enabledSet.contains(folderName.toLowerCase(java.util.Locale.ROOT))
-                                    || (!info.getId().isEmpty() && enabledSet.contains(info.getId().toLowerCase(java.util.Locale.ROOT)));
-
-                            if (isEnabledInGame) {
-                                foldersToEnable.add(folderName);
-                            }
-                        }
-                    }
-                } catch (Exception ex) {
-                    log.error("Failed to read enabled_mods.json on dialog init", ex);
+            protected List<String> doInBackground() throws java.io.IOException {
+                ObjectMapper mapper = SettingsManager.getMapperForSettingsFile();
+                JsonNode root = mapper.readTree(enabledModsFile);
+                JsonNode enabledMods = root == null ? null : root.get("enabledMods");
+                if (enabledMods == null || !enabledMods.isArray()) {
+                    throw new java.io.IOException("Missing enabledMods array");
                 }
-                return foldersToEnable;
+
+                Set<String> enabledIds = new HashSet<>();
+                for (JsonNode mod : enabledMods) {
+                    if (mod.isTextual()) enabledIds.add(mod.asText().strip().toLowerCase(Locale.ROOT));
+                }
+
+                List<String> enabledFolders = new ArrayList<>();
+                for (ModInfo info : mods.values()) {
+                    if (enabledIds.contains(info.getFolderName().toLowerCase(Locale.ROOT))
+                            || (!info.getId().isEmpty() && enabledIds.contains(info.getId().toLowerCase(Locale.ROOT)))) {
+                        enabledFolders.add(info.getFolderName());
+                    }
+                }
+                return enabledFolders;
             }
 
             @Override
             protected void done() {
+                if (isCancelled()) return;
+                setSyncing(false);
                 try {
-                    List<String> foldersToEnable = get();
-                    setAllModsSelected(false);
-                    for (String folderName : foldersToEnable) {
-                        JCheckBox cb = modCheckboxes.get(folderName);
-                        if (cb != null) {
-                            cb.setSelected(true);
-                        }
-                    }
+                    Set<String> enabledFolders = new HashSet<>(get());
+                    modCheckboxes.forEach((folder, box) -> box.setSelected(enabledFolders.contains(folder)));
                     updateStatusLabel();
-                } catch (InterruptedException | java.util.concurrent.ExecutionException e) {
-                    log.error("Error updating mod checkboxes", e);
-                } finally {
-                    saveBtn.setEnabled(true);
-                    saveBtn.setText(StringManager.getString("INDEX_SELECTED_MODS"));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    log.warn("Interrupted while syncing enabled mods", e);
+                } catch (ExecutionException e) {
+                    log.warn("Could not sync enabled mods from {}", enabledModsFile, e.getCause());
+                    statusLabel.setText("Could not read enabled_mods.json. Your selection was kept.");
                 }
             }
         };
         fetchWorker.execute();
+    }
+
+    @Override
+    public void dispose() {
+        if (fetchWorker != null) fetchWorker.cancel(true);
+        super.dispose();
     }
 }

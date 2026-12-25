@@ -131,7 +131,7 @@ public class PreferencesDialog extends JDialog {
             }
             shipeditor.components.dialogs.ModSelectionDialog dialog =
                     new shipeditor.components.dialogs.ModSelectionDialog(
-                            (Frame) javax.swing.SwingUtilities.getWindowAncestor(this)
+                            javax.swing.SwingUtilities.getWindowAncestor(this)
                     );
             if (dialog.showDialog()) {
                 shipeditor.parsing.loading.FileLoading.forceReindexAndLoadGameData();

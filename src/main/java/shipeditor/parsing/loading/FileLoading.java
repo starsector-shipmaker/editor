@@ -42,7 +42,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import shipeditor.communication.events.components.ComponentEvents.LoadingTaskCompleted;
@@ -78,6 +81,26 @@ public final class FileLoading {
     @Getter @Setter
     private static volatile boolean loadingInProgress;
 
+    private static final ReentrantLock INDEX_LOCK = new ReentrantLock();
+    private static volatile boolean stopping;
+
+    public static void stopForShutdown() {
+        stopping = true;
+        try {
+            if (INDEX_LOCK.tryLock(4, TimeUnit.SECONDS)) {
+                INDEX_LOCK.unlock();
+            } else {
+                log.warn("Timed out waiting for indexing to stop during shutdown");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    static void checkIndexingCancelled() {
+        if (stopping) throw new CancellationException("Editor is shutting down");
+    }
+
     public static void clearDirectoryCache() {
         FileSystemUtils.clearDirectoryCache();
     }
@@ -94,6 +117,8 @@ public final class FileLoading {
             if (SettingsManager.isDeveloperModeEnabled()) {
                 log.info(StringManager.getString("DB_INDEX_SCAN_COMPLETED"));
             }
+        } catch (CancellationException e) {
+            throw e;
         } catch (RuntimeException e) {
             log.error(StringManager.getString("DB_INDEX_SCAN_FAILED"), e);
         }
@@ -108,6 +133,7 @@ public final class FileLoading {
     }
 
     private static CompletableFuture<List<Runnable>> loadGameData(boolean forceReindex) {
+        if (stopping) return CompletableFuture.completedFuture(List.of());
         if (loadingInProgress) {
             log.warn("loadGameData() called while loading is already in progress. Aborting duplicate run.");
             return CompletableFuture.completedFuture(java.util.Collections.emptyList());
@@ -125,12 +151,19 @@ public final class FileLoading {
         FileLoading.setLoadingInProgress(true);
 
         return CompletableFuture.runAsync(() -> {
-            if (forceReindex) {
-                shipeditor.persistence.database.DatabaseManager.deleteDatabase();
+            INDEX_LOCK.lock();
+            try {
+                checkIndexingCancelled();
+                if (forceReindex) {
+                    shipeditor.persistence.database.DatabaseManager.deleteDatabase();
+                }
+                FileLoading.initializeDatabaseInProcess();
+            } finally {
+                INDEX_LOCK.unlock();
             }
-            FileLoading.initializeDatabaseInProcess();
         })
                 .thenCompose(v -> {
+                    checkIndexingCancelled();
                     List<CompletableFuture<Runnable>> futures = new ArrayList<>();
                     futures.add(CompletableFuture.supplyAsync(() -> loadHullStyles()));
                     futures.add(CompletableFuture.supplyAsync(() -> loadEngineStyles()));
@@ -177,6 +210,7 @@ public final class FileLoading {
                     CompletableFuture<Void> allOf = CompletableFuture.allOf(futures.toArray(new CompletableFuture[0]));
                     return allOf.thenApply(val -> futures.stream().map(a -> a.join()).toList());
                 }).whenComplete((runnables, ex) -> {
+                    if (stopping) return;
                     if (ex != null) {
                         log.error(StringManager.getString("ERROR_LOADING_GAME_DATA"), ex);
                         FileLoading.setLoadingInProgress(false);

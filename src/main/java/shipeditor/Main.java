@@ -26,7 +26,6 @@ import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
 import java.nio.channels.FileLock;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
@@ -35,6 +34,7 @@ import java.util.Arrays;
 import java.util.Locale;
 import java.util.List;
 import java.util.function.Function;
+import java.util.concurrent.TimeUnit;
 
 @Log4j2
 public final class Main {
@@ -138,21 +138,17 @@ public final class Main {
                 builder.inheritIO();
                 Process process = builder.start();
 
-                // Clean up child process if parent process is killed/terminated unexpectedly
-                Thread parentShutdownHook = new Thread(() -> {
-                    if (process.isAlive()) {
-                        process.destroyForcibly();
-                    }
-                });
+                Thread parentShutdownHook = new Thread(() -> stopRelaunchedProcess(process),
+                        "ShipEditor-Relaunch-Shutdown");
                 Runtime.getRuntime().addShutdownHook(parentShutdownHook);
 
+                int exitCode;
                 try {
-                    process.waitFor();
+                    exitCode = process.waitFor();
                 } catch (InterruptedException e) {
+                    stopRelaunchedProcess(process);
                     Thread.currentThread().interrupt();
-                    if (process.isAlive()) {
-                        process.destroyForcibly();
-                    }
+                    exitCode = 130;
                 } finally {
                     try {
                         Runtime.getRuntime().removeShutdownHook(parentShutdownHook);
@@ -160,11 +156,22 @@ public final class Main {
                         // VM already shutting down
                     }
                 }
-
-                System.exit(process.exitValue());
+                System.exit(exitCode);
             } catch (java.io.IOException | java.net.URISyntaxException | SecurityException e) {
                 log.error("Failed to relaunch JVM with required arguments", e);
             }
+        }
+    }
+
+    private static void stopRelaunchedProcess(Process process) {
+        if (!process.isAlive()) return;
+        // Windows delivers console termination to both JVMs. Give the child time
+        // to handle it before falling back to Process.destroyForcibly().
+        if (process.supportsNormalTermination()) process.destroy();
+        try {
+            if (!process.waitFor(8, TimeUnit.SECONDS)) process.destroyForcibly();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
         }
     }
 
@@ -192,6 +199,7 @@ public final class Main {
             applicationLock = lockChannel.tryLock();
             if (applicationLock == null) {
                 log.error("Another instance of Starsector Ship Editor is already running (file lock held at: {})", lockPath);
+                releaseApplicationLock();
                 return false;
             }
 
@@ -202,8 +210,9 @@ public final class Main {
 
             return true;
         } catch (Exception e) {
-            log.warn("Could not acquire application file lock, proceeding without lock: {}", e.getMessage());
-            return true;
+            log.error("Could not acquire the editor file lock", e);
+            releaseApplicationLock();
+            return false;
         }
     }
 
@@ -217,8 +226,7 @@ public final class Main {
                 lockChannel.close();
                 lockChannel = null;
             }
-            Path lockPath = Paths.get("").toAbsolutePath().resolve(".ship_editor.lock");
-            Files.deleteIfExists(lockPath);
+            // Keep the lock file on disk so another instance cannot acquire a lock on a different inode.
         } catch (Exception e) {
             log.warn("Error releasing application lock: {}", e.getMessage());
         }
@@ -269,8 +277,12 @@ public final class Main {
         // Register global shutdown hook for resources (HikariCP pool, database flush, lock release)
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             log.info("JVM shutdown initiated. Releasing database and file locks...");
-            DatabaseManager.closeDataSource();
-            releaseApplicationLock();
+            try {
+                FileLoading.stopForShutdown();
+                DatabaseManager.closeDataSource();
+            } finally {
+                releaseApplicationLock();
+            }
         }, "ShipEditor-Shutdown-Hook"));
         
         configurePlatformProperties();

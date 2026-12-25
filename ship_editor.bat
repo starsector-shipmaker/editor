@@ -32,9 +32,7 @@ if "%~1"=="--cli" (
     exit /b !errorlevel!
 )
 
-!JAVA_EXE! %JVM_OPTS% -jar ship_editor.jar
-
-if %errorlevel% neq 0 (
-    echo Application exited with error code %errorlevel%
-    pause
-)
+"!JAVA_EXE!" %JVM_OPTS% -jar ship_editor.jar %*
+set "EDITOR_EXIT_CODE=!errorlevel!"
+if not "!EDITOR_EXIT_CODE!"=="0" echo Application exited with error code !EDITOR_EXIT_CODE!
+exit /b !EDITOR_EXIT_CODE!

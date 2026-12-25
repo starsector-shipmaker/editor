@@ -36,7 +36,7 @@ fi
 
 cd "$APP_DIR"
 
-PID_FILE="$APP_DIR/.ship_editor.pid"
+EDITOR_JAR="$APP_DIR/ship_editor.jar"
 LOG_DIR="$APP_DIR/logs"
 LOG_FILE="$LOG_DIR/ship_editor.log"
 LAUNCH_LOG="$LOG_DIR/ship_editor_launcher.log"
@@ -56,36 +56,38 @@ find_java() {
     return 1
 }
 
-# Get running PIDs matching ship_editor.jar
-get_running_pids() {
-    local pids=""
-    
-    # Check PID file first
-    if [ -f "$PID_FILE" ]; then
-        local file_pid
-        file_pid=$(cat "$PID_FILE" 2>/dev/null || true)
-        if [ -n "$file_pid" ] && kill -0 "$file_pid" 2>/dev/null; then
-            if ps -p "$file_pid" -o args= 2>/dev/null | grep -qE "ship_editor\.jar|shipeditor"; then
-                pids="$file_pid"
-            fi
-        fi
-    fi
+# Match this installation only. New launches pass the absolute JAR path.
+is_editor_process() {
+    local pid="$1"
+    local executable command_line process_dir
+    case "$pid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    executable=$(ps -p "$pid" -o comm= 2>/dev/null) || return 1
+    [ "${executable##*/}" = "java" ] || return 1
+    command_line=$(ps -ww -p "$pid" -o args= 2>/dev/null) || return 1
+    case "$command_line " in
+        *" -jar $EDITOR_JAR "*) return 0 ;;
+        *" -jar ./ship_editor.jar "*|*" -jar ship_editor.jar "*) ;;
+        *) return 1 ;;
+    esac
 
-    # Also search process table for any unrecorded/orphaned ship_editor instances
-    local pgrep_pids
-    pgrep_pids=$(pgrep -f "ship_editor\.jar" 2>/dev/null || true)
-    for p in $pgrep_pids; do
-        if [ "$p" != "$$" ] && [ "$p" != "$PPID" ]; then
-            # Verify it's actually Java running ship_editor.jar
-            if ps -p "$p" -o args= 2>/dev/null | grep -qE "java.*ship_editor\.jar"; then
-                if ! echo "$pids" | grep -qw "$p"; then
-                    pids="${pids:+$pids }$p"
-                fi
-            fi
+    # Support editors already running from the previous launcher.
+    if [ -e "/proc/$pid/cwd" ]; then
+        process_dir=$(readlink "/proc/$pid/cwd" 2>/dev/null) || return 1
+    elif command -v lsof >/dev/null 2>&1; then
+        process_dir=$(lsof -a -p "$pid" -d cwd -Fn 2>/dev/null | awk '/^n/ {print substr($0, 2); exit}')
+    fi
+    [ "$process_dir" = "$APP_DIR" ]
+}
+
+get_running_pids() {
+    local pid
+    for pid in $(pgrep -f 'ship_editor\.jar' 2>/dev/null); do
+        if is_editor_process "$pid"; then
+            printf '%s\n' "$pid"
         fi
     done
-
-    echo "$pids"
 }
 
 # Format RSS KB into human readable string
@@ -109,9 +111,6 @@ cmd_status() {
     pids=$(get_running_pids)
     if [ -z "$pids" ]; then
         echo "Starsector Ship Editor is NOT running."
-        if [ -f "$PID_FILE" ]; then
-            rm -f "$PID_FILE"
-        fi
         return 1
     fi
 
@@ -133,63 +132,63 @@ cmd_status() {
 }
 
 cmd_stop() {
-    local pids
+    local pids pid waited=0
     pids=$(get_running_pids)
     if [ -z "$pids" ]; then
         echo "Starsector Ship Editor is not running."
-        rm -f "$PID_FILE"
         return 0
     fi
 
-    echo "Stopping Starsector Ship Editor (PID: $pids)..."
+    echo "Stopping Starsector Ship Editor..."
     for pid in $pids; do
-        kill "$pid" 2>/dev/null || true
+        if is_editor_process "$pid"; then
+            kill -TERM "$pid" 2>/dev/null
+        fi
     done
 
-    # Wait up to 5 seconds for graceful shutdown
-    local waited=0
-    while [ $waited -lt 5 ]; do
-        pids=$(get_running_pids)
-        if [ -z "$pids" ]; then
-            break
+    while [ "$waited" -lt 12 ]; do
+        if [ -z "$(get_running_pids)" ]; then
+            echo "Starsector Ship Editor stopped."
+            return 0
         fi
         sleep 1
         waited=$((waited + 1))
     done
 
-    pids=$(get_running_pids)
-    if [ -n "$pids" ]; then
-        echo "Process did not exit gracefully after 5s. Force killing (PID: $pids)..."
-        for pid in $pids; do
-            kill -9 "$pid" 2>/dev/null || true
-        done
-        sleep 1
-    fi
-
-    rm -f "$PID_FILE"
-    echo "Starsector Ship Editor stopped."
-    return 0
+    echo "The editor is still shutting down. Use './ship_editor.sh kill' if it is stuck." >&2
+    return 1
 }
 
 cmd_kill() {
-    local pids
+    local pids pid waited=0
     pids=$(get_running_pids)
     if [ -z "$pids" ]; then
         echo "Starsector Ship Editor is not running."
-        rm -f "$PID_FILE"
         return 0
     fi
 
-    echo "Force killing Starsector Ship Editor (PID: $pids)..."
     for pid in $pids; do
-        kill -9 "$pid" 2>/dev/null || true
+        if is_editor_process "$pid"; then
+            kill -KILL "$pid" 2>/dev/null
+        fi
     done
-    rm -f "$PID_FILE"
-    echo "Done."
-    return 0
+
+    while [ "$waited" -lt 5 ]; do
+        if [ -z "$(get_running_pids)" ]; then
+            echo "Starsector Ship Editor stopped."
+            return 0
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+    echo "Could not terminate the editor." >&2
+    return 1
 }
 
 cmd_logs() {
+    if [ "$force" = true ]; then
+        JVM_OPTS="$JVM_OPTS -Dshipeditor.force=true"
+    fi
     mkdir -p "$LOG_DIR"
     local target_log="$LOG_FILE"
     if [ ! -f "$target_log" ] && [ -f "$LAUNCH_LOG" ]; then
@@ -247,22 +246,18 @@ cmd_start() {
 
     if [ "$background" = true ]; then
         echo "Starting Starsector Ship Editor in background..."
-        nohup "$JAVA_CMD" $JVM_OPTS -jar ./ship_editor.jar "${extra_args[@]}" > "$LAUNCH_LOG" 2>&1 &
+        nohup "$JAVA_CMD" $JVM_OPTS -jar "$EDITOR_JAR" "${extra_args[@]}" > "$LAUNCH_LOG" 2>&1 &
         local new_pid=$!
-        echo "$new_pid" > "$PID_FILE"
         echo "Started Starsector Ship Editor with PID $new_pid."
         echo "Launcher output redirected to: $LAUNCH_LOG"
         echo "Use './ship_editor.sh status' or './ship_editor.sh logs' to monitor."
     else
-        # In foreground mode, run Java and handle PID cleanup on exit
-        echo "$$" > "$PID_FILE"
-        trap 'rm -f "$PID_FILE"' EXIT INT TERM
-        exec "$JAVA_CMD" $JVM_OPTS -jar ./ship_editor.jar "${extra_args[@]}"
+        exec "$JAVA_CMD" $JVM_OPTS -jar "$EDITOR_JAR" "${extra_args[@]}"
     fi
 }
 
 cmd_restart() {
-    cmd_stop
+    cmd_stop || return
     echo "Starting Starsector Ship Editor..."
     cmd_start "$@"
 }

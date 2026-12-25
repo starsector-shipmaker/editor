@@ -9,6 +9,7 @@ import shipeditor.persistence.SettingsManager;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.ship.HullSpecFile;
 import shipeditor.representation.ship.ShipSpecFile;
+import shipeditor.utility.Errors;
 
 import javax.swing.JOptionPane;
 import java.nio.file.Path;
@@ -93,7 +94,7 @@ public final class CSVIDSyncHandler {
         EventBus.publish(new DataTreesReloadQueued());
 
         // 4. Prompt user to save to disk
-        int response = JOptionPane.showConfirmDialog(null,
+        int response = JOptionPane.showConfirmDialog(Errors.resolveDialogOwner(),
                 StringManager.getString("ID_CHANGED_FROM_MSG") + oldID + "' to '" + newID + "'.\n"
                         + "Save the updated CSV to disk now?",
                 "CSV ID Updated", JOptionPane.YES_NO_OPTION,

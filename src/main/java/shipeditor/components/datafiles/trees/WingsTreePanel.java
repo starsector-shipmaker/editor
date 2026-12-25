@@ -45,6 +45,20 @@ public class WingsTreePanel extends CSVDataTreePanel<WingCSVEntry>{
     }
 
     @Override
+    protected List<DefaultMutableTreeNode> buildTreeNodesBackground() {
+        List<DefaultMutableTreeNode> nodes = super.buildTreeNodesBackground();
+        Map<String, WingCSVEntry> repo = getRepository();
+        if (repo != null) {
+            for (WingCSVEntry entry : repo.values()) {
+                if (entry != null && (entry.getDisplayedName() == null || entry.getDisplayedName().isBlank())) {
+                    entry.getEntryName();
+                }
+            }
+        }
+        return nodes;
+    }
+
+    @Override
     protected JTree createCustomTree() {
         JTree custom = super.createCustomTree();
         custom.setCellRenderer(new WingsTreeCellRenderer());
@@ -286,7 +300,7 @@ public class WingsTreePanel extends CSVDataTreePanel<WingCSVEntry>{
         @Override
         protected void customizeEntry(Object object, boolean leaf) {
             if (object instanceof WingCSVEntry checked) {
-                String name = checked.getEntryName();
+                String name = checked.getDisplayedName();
                 if (name == null || name.isBlank()) {
                     name = checked.getWingID();
                 }

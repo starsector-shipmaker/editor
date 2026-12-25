@@ -67,7 +67,7 @@ final class WeaponPreviewPanel extends JPanel {
         previewTypeSizeLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         previewPackageLabel = new JLabel(" ");
-        previewPackageLabel.setForeground(new Color(90, 180, 255));
+        previewPackageLabel.setForeground(Themes.getAccentTextColor());
         previewPackageLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         previewStatsLabel = new JLabel(" ");
@@ -90,7 +90,7 @@ final class WeaponPreviewPanel extends JPanel {
     }
 
     void showIncompatibleStatus(WeaponSlotPoint slotPoint, String reason) {
-        previewCompatibilityLabel.setForeground(new Color(255, 100, 100));
+        previewCompatibilityLabel.setForeground(Themes.getErrorColor());
         previewCompatibilityLabel.setText("<html>" + StringManager.getString("INCOMPATIBLE_WITH_SLOT")
                 + slotPoint.getId() + "<br>" + reason + "</html>");
     }
@@ -127,7 +127,7 @@ final class WeaponPreviewPanel extends JPanel {
                 + (size != null ? size.getDisplayedName() : "Unknown");
         previewTypeSizeLabel.setText(typeSizeText);
         if (type != null && type.getColor() != null) {
-            previewTypeSizeLabel.setForeground(type.getColor());
+            previewTypeSizeLabel.setForeground(type.getUiTextColor(getBackground()));
         }
 
         previewPackageLabel.setText(StringManager.getString("MOD") + pkgName);
@@ -136,12 +136,12 @@ final class WeaponPreviewPanel extends JPanel {
             if (incompatibilityReason.isEmpty()) {
                 previewCompatibilityLabel.setText(StringManager.getString("FITS_SLOT") + slotPoint.getId()
                         + " (" + slotPoint.getWeaponType() + " " + slotPoint.getWeaponSize() + ")");
-                previewCompatibilityLabel.setForeground(new Color(60, 220, 100));
+                previewCompatibilityLabel.setForeground(Themes.getSuccessColor());
             } else {
                 previewCompatibilityLabel.setText("<html>" + StringManager.getString("INCOMPATIBLE_WITH_SLOT")
                         + slotPoint.getId() + " (" + slotPoint.getWeaponType() + " " + slotPoint.getWeaponSize()
                         + ")<br>" + incompatibilityReason.get() + "</html>");
-                previewCompatibilityLabel.setForeground(new Color(255, 100, 100));
+                previewCompatibilityLabel.setForeground(Themes.getErrorColor());
             }
         } else {
             previewCompatibilityLabel.setText(" ");

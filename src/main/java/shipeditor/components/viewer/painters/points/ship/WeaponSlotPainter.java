@@ -117,12 +117,18 @@ public class WeaponSlotPainter extends AbstractSlotPainter {
     }
 
     @Override
+    public void cleanupListeners() {
+        overlayRenderer.cleanup();
+        super.cleanupListeners();
+    }
+
+    @Override
     protected void initSortingListeners() {
-        EventBus.subscribe(this, SlotPointsSorted.class, checked -> {
-            if (!isInteractionEnabled()) {
+        EventBus.subscribe(this, SlotPointsSorted.class, (painter, checked) -> {
+            if (!painter.isInteractionEnabled()) {
                 return;
             }
-            EditDispatch.postSlotsRearranged(this, this.slotPoints, checked.rearranged());
+            EditDispatch.postSlotsRearranged(painter, painter.slotPoints, checked.rearranged());
         });
     }
 
@@ -130,21 +136,21 @@ public class WeaponSlotPainter extends AbstractSlotPainter {
     protected void initInteractionListeners() {
         super.initInteractionListeners();
 
-        EventBus.subscribe(this, ViewerRawMousePressed.class, checked -> {
+        EventBus.subscribe(this, ViewerRawMousePressed.class, (painter, checked) -> {
             MouseEvent me = checked.mouseEvent();
             EditorInstrument mode = StaticController.getEditorMode();
-            boolean activeLayer = getParentLayer() != null && getParentLayer().isLayerActive();
+            boolean activeLayer = painter.getParentLayer() != null && painter.getParentLayer().isLayerActive();
             boolean isModuleRightClick = SwingUtilities.isRightMouseButton(me)
                     && mode == EditorInstrument.VARIANT_MODULES && activeLayer;
             boolean isWeaponRightClick = SwingUtilities.isRightMouseButton(me)
                     && mode == EditorInstrument.VARIANT_WEAPONS && activeLayer;
-            if (!isInteractionEnabled() && !isModuleRightClick && !isWeaponRightClick) {
+            if (!painter.isInteractionEnabled() && !isModuleRightClick && !isWeaponRightClick) {
                 return;
             }
             if (isModuleRightClick) {
-                handleRightClickContextMenu(me, true);
+                painter.handleRightClickContextMenu(me, true);
             } else if (isWeaponRightClick) {
-                handleRightClickContextMenu(me, false);
+                painter.handleRightClickContextMenu(me, false);
             }
         });
     }

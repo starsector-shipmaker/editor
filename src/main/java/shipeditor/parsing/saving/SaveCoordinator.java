@@ -40,13 +40,28 @@ import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.WeakHashMap;
+import java.util.function.BooleanSupplier;
 
 @Log4j2
 public final class SaveCoordinator {
 
+    public static final String SKIP_COMMIT_PROPERTY = "saveCoordinator.skipCommit";
+    public static final String INVALID_FIELD_PROPERTY = "validation.invalid";
+
+    private static final Map<Object, BooleanSupplier> PENDING_COMMITTERS = Collections.synchronizedMap(new WeakHashMap<>());
+
     private SaveCoordinator() {
+    }
+
+    public static void registerPendingCommitter(Object owner, BooleanSupplier committer) {
+        if (owner != null && committer != null) {
+            PENDING_COMMITTERS.put(owner, committer);
+        }
     }
 
     public static void init() {
@@ -432,6 +447,26 @@ public final class SaveCoordinator {
                 items.add(new SaveItem("table " + path.getFileName(), path.getParent(), false));
             }
         }
+        List<shipeditor.representation.weapon.ProjectileSpecFile> dirtyProjectiles =
+                layerManager.getDirtyStandaloneProjectiles();
+        for (var proj : dirtyProjectiles) {
+            Path path = proj.getProjectileSpecFilePath();
+            Path fileName = path != null ? path.getFileName() : null;
+            String label = fileName != null
+                    ? fileName.toString()
+                    : (proj.getId() != null ? proj.getId() + ".proj" : "projectile.proj");
+            items.add(new SaveItem("projectile " + label, path != null ? path.getParent() : null, false));
+        }
+        List<Object> dirtyStyles = layerManager.getDirtyStyles();
+        java.util.Set<Path> stylePaths = new java.util.LinkedHashSet<>();
+        for (Object style : dirtyStyles) {
+            Path path = style instanceof shipeditor.representation.ship.HullStyle hs
+                    ? hs.getFilePath()
+                    : (style instanceof shipeditor.representation.ship.EngineStyle es ? es.getFilePath() : null);
+            if (path != null && stylePaths.add(path.toAbsolutePath().normalize())) {
+                items.add(new SaveItem("style " + path.getFileName(), path.getParent(), false));
+            }
+        }
         log.debug("Save all: {} ship plans, {} files described", plans.size(), items.size());
         if (!items.isEmpty() && !DialogHelper.confirmSaveSummary(formatSummary(items))) {
             log.debug("Save all cancelled at summary dialog");
@@ -457,6 +492,15 @@ public final class SaveCoordinator {
         for (var entry : layerManager.getDirtyCsvEntries()) {
             EventBus.publish(new shipeditor.communication.events.files.FileEvents.CSVSaveQueued(entry));
             if (layerManager.getDirtyCsvEntries().contains(entry)) return;
+        }
+        for (var proj : dirtyProjectiles) {
+            if (layerManager.isStandaloneProjectileDirty(proj)
+                    && !SaveProjectileAction.saveProjectileSpec(proj, null)) {
+                return;
+            }
+        }
+        if (!SaveStyleAction.saveDirtyStyles(dirtyStyles)) {
+            return;
         }
         layerManager.retryFailedIndexes();
     }
@@ -496,7 +540,23 @@ public final class SaveCoordinator {
 
     public static boolean commitFocusedEditor() {
         Component focused = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-        return commitEditor(focused);
+        if (!commitEditor(focused)) {
+            return false;
+        }
+        return commitPendingCommitters();
+    }
+
+    static boolean commitPendingCommitters() {
+        List<BooleanSupplier> committers;
+        synchronized (PENDING_COMMITTERS) {
+            committers = new ArrayList<>(PENDING_COMMITTERS.values());
+        }
+        for (BooleanSupplier committer : committers) {
+            if (committer != null && !committer.getAsBoolean()) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static boolean commitEditor(Component focused) {
@@ -513,12 +573,19 @@ public final class SaveCoordinator {
                 spinner.commitEdit();
             } catch (ParseException e) {
                 log.warn("Cannot save while spinner input is invalid", e);
-                JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
+                JOptionPane.showMessageDialog(shipeditor.utility.Errors.resolveDialogOwner(),
                         "Please correct the current value before saving.", "Invalid value", JOptionPane.WARNING_MESSAGE);
                 return false;
             }
         } else if (focused instanceof JTextField field) {
+            if (Boolean.TRUE.equals(field.getClientProperty(SKIP_COMMIT_PROPERTY))) {
+                return true;
+            }
             field.postActionEvent();
+            if (Boolean.TRUE.equals(field.getClientProperty(INVALID_FIELD_PROPERTY))) {
+                ToastManager.show("Please correct the highlighted field before saving.", ToastManager.ToastLevel.WARNING);
+                return false;
+            }
         }
         return true;
     }

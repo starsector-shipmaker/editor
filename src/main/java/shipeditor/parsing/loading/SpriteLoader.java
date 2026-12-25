@@ -1,13 +1,14 @@
 package shipeditor.parsing.loading;
 
+import shipeditor.utility.Errors;
 import shipeditor.utility.text.StringManager;
 
 import lombok.extern.log4j.Log4j2;
-import shipeditor.persistence.SettingsManager;
 import shipeditor.utility.graphics.Sprite;
 import shipeditor.utility.overseers.ImageCache;
 import javax.imageio.ImageIO;
 import javax.swing.JOptionPane;
+import javax.swing.SwingUtilities;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -57,10 +58,15 @@ public final class SpriteLoader {
             String errorMsg = StringManager.getString("IMAGE_RESOURCE_LOAD_FAILED").replace("{}", String.valueOf(spritePath));
             log.error(errorMsg, e);
             if (!java.awt.GraphicsEnvironment.isHeadless()) {
-                JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
+                Runnable dialogTask = () -> JOptionPane.showMessageDialog(Errors.resolveDialogOwner(),
                         errorMsg,
                         StringManager.getString("FILE_LOADING_ERROR"),
                         JOptionPane.ERROR_MESSAGE);
+                if (SwingUtilities.isEventDispatchThread()) {
+                    dialogTask.run();
+                } else {
+                    SwingUtilities.invokeLater(dialogTask);
+                }
             }
             return null;
         }

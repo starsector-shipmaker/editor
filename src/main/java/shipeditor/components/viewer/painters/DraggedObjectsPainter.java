@@ -50,17 +50,16 @@ public class DraggedObjectsPainter implements OpenGLPainter {
 
         EditorInstrument editorMode = StaticController.getEditorMode();
         Font font = Utility.getOrbitron(12);
+        DataFlavor draggedFlavor = ViewerDropReceiver.getCurrentFlavor();
 
         if (dragged instanceof ShipCSVEntry shipEntry) {
-            double conditionalAngle = rotation;
-
-            boolean isModuleMode = editorMode == EditorInstrument.VARIANT_MODULES;
-            if (!isModuleMode) {
-                conditionalAngle = 0;
-            }
+            boolean isModuleMode = editorMode == EditorInstrument.VARIANT_MODULES
+                    && ViewerDropReceiver.hasModuleSlotsInActiveLayer();
+            boolean isVariantDrag = draggedFlavor == TransferableEntry.TRANSFERABLE_VARIANT;
+            double conditionalAngle = (isModuleMode && isVariantDrag) ? rotation : 0;
             shipEntry.paintEntry(spriteRenderer, shapeRenderer, projection, view, conditionalAngle, currentCursor);
 
-            paintShipEntryHints(spriteRenderer, projection, shipEntry, isModuleMode, selectedWeaponSlot, font);
+            paintShipEntryHints(spriteRenderer, projection, shipEntry, isModuleMode, draggedFlavor, selectedWeaponSlot, font);
 
         } else if (dragged instanceof WeaponCSVEntry weaponEntry) {
             boolean isWeaponsMode = editorMode == EditorInstrument.VARIANT_WEAPONS
@@ -81,22 +80,24 @@ public class DraggedObjectsPainter implements OpenGLPainter {
     }
 
     private void paintShipEntryHints(SpriteRenderer spriteRenderer, Matrix4f projection, CSVEntry shipEntry,
-                                     boolean isModuleMode, WeaponSlotPoint selectedWeaponSlot, Font font) {
+                                     boolean isModuleMode, DataFlavor draggedFlavor,
+                                     WeaponSlotPoint selectedWeaponSlot, Font font) {
+        Point2D cursor = StaticController.getCorrectedWithoutRotate();
         if (isModuleMode && StaticController.isShipLayerActive()) {
-            if (StaticController.isShipVariantActive()) {
-                paintSlotStatus(spriteRenderer, projection, selectedWeaponSlot, font, shipEntry, StaticController.getCorrectedWithoutRotate());
+            if (draggedFlavor == TransferableEntry.TRANSFERABLE_VARIANT) {
+                if (StaticController.isShipVariantActive()) {
+                    paintSlotStatus(spriteRenderer, projection, selectedWeaponSlot, font, shipEntry, cursor);
+                } else {
+                    TextRenderer.drawTextGL(spriteRenderer, projection, "No active variant", font, Color.RED, cursor);
+                }
             } else {
-                TextRenderer.drawTextGL(spriteRenderer, projection, "No active variant", font, Color.RED, StaticController.getCorrectedWithoutRotate());
+                TextRenderer.drawTextGL(spriteRenderer, projection, "Variant required for module", font, Color.ORANGE, cursor);
             }
-        } else {
-            DataFlavor draggedFlavor = ViewerDropReceiver.getCurrentFlavor();
-            if (draggedFlavor != null) {
-                if (draggedFlavor == TransferableEntry.TRANSFERABLE_SHIP) {
-                    TextRenderer.drawTextGL(spriteRenderer, projection, "Hull to layer", font, Color.GREEN, StaticController.getCorrectedWithoutRotate());
-                }
-                else if (draggedFlavor == TransferableEntry.TRANSFERABLE_VARIANT) {
-                    TextRenderer.drawTextGL(spriteRenderer, projection, "Variant to layer", font, Color.GREEN, StaticController.getCorrectedWithoutRotate());
-                }
+        } else if (draggedFlavor != null) {
+            if (draggedFlavor == TransferableEntry.TRANSFERABLE_SHIP) {
+                TextRenderer.drawTextGL(spriteRenderer, projection, "Hull to layer", font, Color.GREEN, cursor);
+            } else if (draggedFlavor == TransferableEntry.TRANSFERABLE_VARIANT) {
+                TextRenderer.drawTextGL(spriteRenderer, projection, "Variant to layer", font, Color.GREEN, cursor);
             }
         }
     }

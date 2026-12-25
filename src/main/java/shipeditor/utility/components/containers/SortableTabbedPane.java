@@ -4,6 +4,7 @@ import edu.umd.cs.findbugs.annotations.SuppressFBWarnings;
 
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.log4j.Log4j2;
 
 import javax.swing.Icon;
 import javax.swing.JButton;
@@ -36,6 +37,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
+@Log4j2
 @SuppressWarnings("AbstractClassWithOnlyOneDirectInheritor")
 @SuppressFBWarnings({"EI_EXPOSE_REP", "EI_EXPOSE_REP2", "MS_EXPOSE_REP"})
 public abstract class SortableTabbedPane extends JTabbedPane {
@@ -78,6 +80,9 @@ public abstract class SortableTabbedPane extends JTabbedPane {
         }
         IntStream intStream = IntStream.range(0, getTabCount()).filter(index -> {
             Rectangle bounds = getBoundsAt(index);
+            if (bounds == null) {
+                return false;
+            }
             bounds.translate(-bounds.width * point.x / 2, -bounds.height * point.y / 2);
             return bounds.contains(tabPoint);
         });
@@ -85,6 +90,9 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             int count = getTabCount();
             if (count == 0) return -1;
             Rectangle bounds = getBoundsAt(count - 1);
+            if (bounds == null) {
+                return -1;
+            }
             bounds.translate(bounds.width * point.x / 2, bounds.height * point.y / 2);
             return bounds.contains(tabPoint) ? count : -1;
         };
@@ -139,6 +147,20 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             return Optional.ofNullable(component).filter(isInstance).map(cast);
         }
 
+        private DataFlavor findTabFlavor(DataFlavor[] dataFlavors, Transferable transferable) {
+            if (dataFlavors == null || transferable == null) {
+                return null;
+            }
+            for (DataFlavor flavor : dataFlavors) {
+                if (flavor != null
+                        && TabDragGestureListener.TabTransferable.NAME.equals(flavor.getHumanPresentableName())
+                        && transferable.isDataFlavorSupported(flavor)) {
+                    return flavor;
+                }
+            }
+            return null;
+        }
+
         @Override public void dragEnter(DropTargetDragEvent dtde) {
             DropTargetContext dropTargetContext = dtde.getDropTargetContext();
             Component component = dropTargetContext.getComponent();
@@ -146,7 +168,7 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             glassPaneOptional.ifPresent(pane -> {
                 Transferable transferable = dtde.getTransferable();
                 DataFlavor[] dataFlavors = dtde.getCurrentDataFlavors();
-                if (transferable.isDataFlavorSupported(dataFlavors[0])) {
+                if (findTabFlavor(dataFlavors, transferable) != null) {
                     dtde.acceptDrag(dtde.getDropAction());
                 } else {
                     dtde.rejectDrag();
@@ -185,25 +207,51 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             DropTargetContext dropTargetContext = dtde.getDropTargetContext();
             Component c = dropTargetContext.getComponent();
             Optional<TabbedGlassPane> tabbedGlassPane = TabDropTargetListener.getGlassPane(c);
-            tabbedGlassPane.ifPresent(pane -> {
-                SortableTabbedPane tabbedPane = pane.getTabbedPane();
+            if (tabbedGlassPane.isEmpty()) {
+                dtde.rejectDrop();
+                return;
+            }
+            TabbedGlassPane pane = tabbedGlassPane.get();
+            SortableTabbedPane tabbedPane = pane.getTabbedPane();
+            boolean accepted = false;
+            boolean success = false;
+            try {
                 Transferable transferable = dtde.getTransferable();
-                DataFlavor[] dataFlavors = transferable.getTransferDataFlavors();
+                DataFlavor[] dataFlavors = transferable != null ? transferable.getTransferDataFlavors() : null;
+                DataFlavor tabFlavor = findTabFlavor(dataFlavors, transferable);
                 int dragged = tabbedPane.getDragTabIndex();
                 int target = tabbedPane.getTargetTabIndex(dtde.getLocation());
-                if (transferable.isDataFlavorSupported(dataFlavors[0]) && dragged != target) {
-                    this.convertTab(dragged, target);
-                    dtde.dropComplete(true);
-                } else {
-                    dtde.dropComplete(false);
+                if (tabFlavor == null || dragged < 0 || dragged >= tabbedPane.getTabCount()
+                        || target < 0 || target > tabbedPane.getTabCount() || dragged == target) {
+                    dtde.rejectDrop();
+                    return;
                 }
+
+                dtde.acceptDrop(DnDConstants.ACTION_MOVE);
+                accepted = true;
+
+                Object transferData = transferable.getTransferData(tabFlavor);
+                if (transferData != tabbedPane) {
+                    log.debug("Rejected cross-pane tab drop on SortableTabbedPane");
+                    return;
+                }
+
+                success = this.convertTab(dragged, target);
+            } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException | RuntimeException ex) {
+                log.error("Failed to conclude tab drop on SortableTabbedPane", ex);
+            } finally {
+                if (accepted) {
+                    dtde.dropComplete(success);
+                }
+                tabbedPane.setDragTabIndex(-1);
                 pane.setVisible(false);
-            });
+            }
         }
 
-        private void convertTab(int dragged, int target) {
-            if (target < 0 || dragged == target) {
-                return;
+        private boolean convertTab(int dragged, int target) {
+            int tabCount = getTabCount();
+            if (dragged < 0 || dragged >= tabCount || target < 0 || target > tabCount || dragged == target) {
+                return false;
             }
             final Component component = getComponentAt(dragged);
             final Component tab = getTabComponentAt(dragged);
@@ -212,6 +260,9 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             final String tip = getToolTipTextAt(dragged);
             final boolean isEnabled = isEnabledAt(dragged);
             int targetIndex = dragged > target ? target : target - 1;
+            if (targetIndex < 0 || targetIndex >= tabCount) {
+                return false;
+            }
             remove(dragged);
             insertTab(title, icon, component, tip, targetIndex);
             setEnabledAt(targetIndex, isEnabled);
@@ -220,6 +271,7 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             }
             setTabComponentAt(targetIndex, tab);
             sortTabObjects();
+            return true;
         }
 
         private void autoScrollTest(Point glassPoint) {
@@ -434,9 +486,14 @@ public abstract class SortableTabbedPane extends JTabbedPane {
             @Override public void dragDropEnd(DragSourceDropEvent dsde) {
                 DragSourceContext dragSourceContext = dsde.getDragSourceContext();
                 Component component = dragSourceContext.getComponent();
+                if (component instanceof SortableTabbedPane pane) {
+                    pane.setDragTabIndex(-1);
+                }
                 if (component instanceof JComponent) {
                     JRootPane rp = ((JComponent) component).getRootPane();
-                    Optional.ofNullable(rp.getGlassPane()).ifPresent(gp -> gp.setVisible(false));
+                    if (rp != null && rp.getGlassPane() != null) {
+                        rp.getGlassPane().setVisible(false);
+                    }
                 }
             }
 

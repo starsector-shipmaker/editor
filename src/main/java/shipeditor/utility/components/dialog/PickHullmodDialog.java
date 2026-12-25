@@ -304,7 +304,7 @@ public class PickHullmodDialog extends JPanel {
         previewIdLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         previewPackageLabel = new JLabel(" ");
-        previewPackageLabel.setForeground(new Color(90, 180, 255));
+        previewPackageLabel.setForeground(Themes.getAccentTextColor());
         previewPackageLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         // OP Cost breakdown table
@@ -322,7 +322,7 @@ public class PickHullmodDialog extends JPanel {
         }
 
         previewTagsLabel = new JLabel(" ");
-        previewTagsLabel.setForeground(new Color(255, 180, 90));
+        previewTagsLabel.setForeground(Themes.getWarningColor());
         previewTagsLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
 
         previewDescArea = new JTextArea(" ");
@@ -534,36 +534,43 @@ public class PickHullmodDialog extends JPanel {
 
             int opCost = mod.getOrdnanceCost(currentShipSize);
             costBadge.setText(opCost + " OP");
-            costBadge.setForeground(opCost == 0 ? Themes.getDisabledTextColor() : new Color(130, 215, 255));
 
-            String tags = mod.getTags();
-            boolean isDMod = tags.contains("dmod") || tags.contains("negative") || mod.getID().startsWith("dmod_");
+            String tags = mod.getTags().toLowerCase(Locale.ROOT);
+            String modIdLower = mod.getID() != null ? mod.getID().toLowerCase(Locale.ROOT) : "";
+            boolean isDMod = tags.contains("dmod") || tags.contains("negative") || modIdLower.startsWith("dmod_");
             if (isDMod) {
                 tagBadge.setText(StringManager.getString("D_MOD"));
-                tagBadge.setForeground(new Color(255, 120, 80));
                 tagBadge.setVisible(true);
             } else {
                 tagBadge.setText("");
                 tagBadge.setVisible(false);
             }
 
-            ImageIcon cachedIcon = listIconCache.get(mod);
-            if (cachedIcon == null && !listIconCache.containsKey(mod)) {
-                BufferedImage img = mod.getSpriteImage();
-                if (img != null) {
-                    Image scaled = ComponentUtilities.resizeImageToSquareLimit(img, 24);
-                    cachedIcon = new ImageIcon(scaled);
-                }
-                listIconCache.put(mod, cachedIcon);
-            }
+            ImageIcon cachedIcon = mod.getCachedIcon(24);
             iconLabel.setIcon(cachedIcon);
+            if (cachedIcon == null) {
+                mod.preloadIconAsync(24, () -> {
+                    if (list.isDisplayable()) {
+                        list.repaint();
+                    }
+                });
+            }
 
             if (isSelected) {
+                Color selFg = list.getSelectionForeground();
                 cellPanel.setBackground(list.getSelectionBackground());
-                nameLabel.setForeground(list.getSelectionForeground());
+                nameLabel.setForeground(selFg);
+                idLabel.setForeground(selFg);
+                costBadge.setForeground(selFg);
+                tagBadge.setForeground(selFg);
             } else {
-                cellPanel.setBackground(index % 2 == 0 ? Themes.getListBackgroundColor() : Themes.getPanelDarkColor());
+                cellPanel.setBackground(index % 2 == 0
+                        ? Themes.getListBackgroundColor()
+                        : Themes.getAlternateRowBackgroundColor(Themes.getListBackgroundColor()));
                 nameLabel.setForeground(Themes.getTextColor());
+                idLabel.setForeground(Themes.getDisabledTextColor());
+                costBadge.setForeground(opCost == 0 ? Themes.getDisabledTextColor() : Themes.getAccentTextColor());
+                tagBadge.setForeground(Themes.getWarningColor());
             }
 
             return cellPanel;

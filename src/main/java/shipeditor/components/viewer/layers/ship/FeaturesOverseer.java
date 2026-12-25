@@ -100,46 +100,54 @@ public class FeaturesOverseer {
     }
 
     private void initInstallListeners() {
-        EventBus.subscribe(this, ShipEntryPicked.class, checked -> {
-            if (StaticController.getActiveLayer() == parent) {
-                this.moduleVariantForInstall = checked.variant();
-                this.weaponForInstall = null;
-            }
-        });
-        EventBus.subscribe(this, WeaponEntryPicked.class, checked -> {
-            if (StaticController.getActiveLayer() == parent) {
-                this.weaponForInstall = checked.weapon();
-                this.moduleVariantForInstall = null;
-            }
-        });
-        EventBus.subscribe(this, FeatureInstallQueued.class, event -> {
-            if (StaticController.getActiveLayer() != parent) {
-                return;
-            }
-            if (moduleVariantForInstall != null) {
-                addModuleToSelectedSlot(moduleVariantForInstall);
-            }
-            if (weaponForInstall != null) {
-                addWeaponToSelectedSlot(weaponForInstall);
-            }
-        });
-        EventBus.subscribe(this, DeleteButtonPressed.class, event -> {
-            if (StaticController.getActiveLayer() != parent) {
-                return;
-            }
-            ShipPainter shipPainter = parent.getPainter();
-            if (shipPainter == null || shipPainter.isUninitialized()) {
-                return;
-            }
-            WeaponSlotPainter slotPainter = shipPainter.getWeaponSlotPainter();
-            EditorInstrument mode = StaticController.getEditorMode();
-            WeaponSlotPoint selected = slotPainter.getSelected();
-            List<WeaponSlotPoint> eligibleSlots = slotPainter.getEligibleForSelection();
-            if (selected == null || !eligibleSlots.contains(selected)) {
-                return;
-            }
-            FeatureInstaller.handleFeatureRemoval(selected, mode, shipPainter);
-        });
+        EventBus.subscribe(this, ShipEntryPicked.class, FeaturesOverseer::onShipEntryPicked);
+        EventBus.subscribe(this, WeaponEntryPicked.class, FeaturesOverseer::onWeaponEntryPicked);
+        EventBus.subscribe(this, FeatureInstallQueued.class, FeaturesOverseer::onFeatureInstallQueued);
+        EventBus.subscribe(this, DeleteButtonPressed.class, FeaturesOverseer::onDeleteButtonPressed);
+    }
+
+    private void onShipEntryPicked(ShipEntryPicked checked) {
+        if (StaticController.getActiveLayer() == parent) {
+            this.moduleVariantForInstall = checked.variant();
+            this.weaponForInstall = null;
+        }
+    }
+
+    private void onWeaponEntryPicked(WeaponEntryPicked checked) {
+        if (StaticController.getActiveLayer() == parent) {
+            this.weaponForInstall = checked.weapon();
+            this.moduleVariantForInstall = null;
+        }
+    }
+
+    private void onFeatureInstallQueued(FeatureInstallQueued event) {
+        if (StaticController.getActiveLayer() != parent) {
+            return;
+        }
+        if (moduleVariantForInstall != null) {
+            addModuleToSelectedSlot(moduleVariantForInstall);
+        }
+        if (weaponForInstall != null) {
+            addWeaponToSelectedSlot(weaponForInstall);
+        }
+    }
+
+    private void onDeleteButtonPressed(DeleteButtonPressed event) {
+        if (StaticController.getActiveLayer() != parent) {
+            return;
+        }
+        ShipPainter shipPainter = parent.getPainter();
+        if (shipPainter == null || shipPainter.isUninitialized()) {
+            return;
+        }
+        WeaponSlotPainter slotPainter = shipPainter.getWeaponSlotPainter();
+        EditorInstrument mode = StaticController.getEditorMode();
+        WeaponSlotPoint selected = slotPainter.getSelected();
+        List<WeaponSlotPoint> eligibleSlots = slotPainter.getEligibleForSelection();
+        if (selected == null || !eligibleSlots.contains(selected)) {
+            return;
+        }
+        FeatureInstaller.handleFeatureRemoval(selected, mode, shipPainter);
     }
 
     public void addModuleToSelectedSlot(VariantFile moduleVariant) {

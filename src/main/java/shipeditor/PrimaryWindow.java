@@ -220,6 +220,16 @@ public final class PrimaryWindow extends JFrame {
                     String name = entry.getTableFilePath().toString();
                     if (!remainingUnsaved.contains(name)) remainingUnsaved.add(name);
                 }
+                for (var proj : layerManager.getDirtyStandaloneProjectiles()) {
+                    String name = "projectile " + (proj.getId() != null ? proj.getId() : proj.getProjectileSpecFilePath());
+                    if (!remainingUnsaved.contains(name)) remainingUnsaved.add(name);
+                }
+                for (Object style : layerManager.getDirtyStyles()) {
+                    String name = style instanceof shipeditor.representation.ship.HullStyle hs
+                            ? "hull style " + hs.getHullStyleID()
+                            : "engine style " + ((shipeditor.representation.ship.EngineStyle) style).getEngineStyleID();
+                    if (!remainingUnsaved.contains(name)) remainingUnsaved.add(name);
+                }
                 if (!remainingUnsaved.isEmpty()) {
                     String message = "You have unsaved changes in the following layers:\n\n- "
                             + String.join("\n- ", remainingUnsaved)

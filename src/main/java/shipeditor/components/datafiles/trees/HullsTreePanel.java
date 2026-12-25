@@ -28,6 +28,7 @@ import java.awt.event.MouseEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import shipeditor.communication.events.components.ComponentEvents.SelectShipDataEntry;
 import shipeditor.communication.events.components.ComponentEvents.GameDataPanelResized;
 import shipeditor.communication.events.files.FileEvents.HullTreeReloadQueued;
@@ -35,6 +36,8 @@ import shipeditor.persistence.database.IndexedFile;
 
 @Log4j2
 public class HullsTreePanel extends DataTreePanel {
+
+    private final Map<String, String> rendererTitleCache = new ConcurrentHashMap<>();
 
     public HullsTreePanel() {
         super("Hull file packages");
@@ -237,16 +240,47 @@ public class HullsTreePanel extends DataTreePanel {
     protected java.util.List<DefaultMutableTreeNode> buildTreeNodesBackground() {
         Map<String, List<shipeditor.persistence.database.IndexedFile>> shipEntries = ShipFilterPanel.getFilteredEntries();
         if (shipEntries == null || shipEntries.isEmpty()) {
+            rendererTitleCache.clear();
             return java.util.Collections.emptyList();
         }
+        rendererTitleCache.clear();
+        var gameData = SettingsManager.getGameData();
         java.util.List<DefaultMutableTreeNode> packageRoots = new java.util.ArrayList<>();
         for (Map.Entry<String, List<shipeditor.persistence.database.IndexedFile>> hullFolder : shipEntries.entrySet()) {
             String modId = hullFolder.getKey();
             if (SettingsManager.isModActive(modId)) {
+                for (IndexedFile file : hullFolder.getValue()) {
+                    if (gameData != null && file.getEntityId() != null) {
+                        rendererTitleCache.put(file.getEntityId(), resolveShipDisplayTitle(gameData.getOrCreateShipEntry(file), file));
+                    }
+                }
                 packageRoots.add(createPackageNode(hullFolder));
             }
         }
         return packageRoots;
+    }
+
+    private static String resolveShipDisplayTitle(ShipCSVEntry entry, IndexedFile file) {
+        String title = null;
+        if (entry != null) {
+            title = entry.getShipName();
+            if (title == null || title.isBlank()) {
+                title = entry.toString();
+            }
+            if (title == null || title.isBlank()) {
+                title = file.getEntityName() != null && !file.getEntityName().isBlank() ? file.getEntityName() : file.getEntityId();
+            }
+            shipeditor.representation.RepresentationEnums.HullSize hullSize = entry.getSize();
+            if (hullSize != null && hullSize != shipeditor.representation.RepresentationEnums.HullSize.DEFAULT) {
+                title = "[" + hullSize.getDisplayedName() + "] " + title;
+            }
+        } else {
+            title = file.getEntityName() != null && !file.getEntityName().isBlank() ? file.getEntityName() : file.getEntityId();
+        }
+        if (title == null || title.isBlank()) {
+            title = file.getFileName();
+        }
+        return title;
     }
 
     private static DefaultMutableTreeNode createPackageNode(Map.Entry<String, List<shipeditor.persistence.database.IndexedFile>> hullFolder) {
@@ -286,7 +320,7 @@ public class HullsTreePanel extends DataTreePanel {
     @Override
     protected JTree createCustomTree() {
         JTree custom = super.createCustomTree();
-        custom.setCellRenderer(new HullsTreeCellRenderer());
+        custom.setCellRenderer(new HullsTreeCellRenderer(rendererTitleCache));
         return custom;
     }
 
@@ -350,28 +384,21 @@ public class HullsTreePanel extends DataTreePanel {
 
     private static class HullsTreeCellRenderer extends TreeEntryRenderer {
 
+        private final Map<String, String> titleCache;
+
+        HullsTreeCellRenderer(Map<String, String> titleCache) {
+            this.titleCache = titleCache;
+        }
+
         @Override
         protected void customizeEntry(Object object, boolean leaf) {
             setIcon(null);
             if (object instanceof shipeditor.persistence.database.IndexedFile file) {
-                var gameData = SettingsManager.getGameData();
-                ShipCSVEntry entry = gameData != null ? gameData.getOrCreateShipEntry(file) : null;
-                String title = null;
-                if (entry != null) {
-                    title = entry.getShipName();
-                    if (title == null || title.isBlank()) {
-                        title = entry.toString();
-                    }
-                    if (title == null || title.isBlank()) {
-                        title = file.getEntityName() != null && !file.getEntityName().isBlank() ? file.getEntityName() : file.getEntityId();
-                    }
-
-                    shipeditor.representation.RepresentationEnums.HullSize hullSize = entry.getSize();
-                    if (hullSize != null && hullSize != shipeditor.representation.RepresentationEnums.HullSize.DEFAULT) {
-                        title = "[" + hullSize.getDisplayedName() + "] " + title;
-                    }
-                } else {
-                    title = file.getEntityName() != null && !file.getEntityName().isBlank() ? file.getEntityName() : file.getEntityId();
+                String entityId = file.getEntityId();
+                String title = entityId != null ? titleCache.get(entityId) : null;
+                if (title == null || title.isBlank()) {
+                    title = file.getEntityName() != null && !file.getEntityName().isBlank()
+                            ? file.getEntityName() : entityId;
                 }
                 if (title == null || title.isBlank()) {
                     title = file.getFileName();

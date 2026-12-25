@@ -209,6 +209,7 @@ public final class UndoOverseer {
     public static void finishAllEdits() {
         var allEdits = UndoOverseer.getAllEdits();
         allEdits.forEach(edit -> edit.setFinished(true));
+        EditDispatch.finishActiveContinuousEdit();
     }
 
     public static void cleanupRemovedLayer(LayerPainter painter) {
@@ -238,6 +239,15 @@ public final class UndoOverseer {
         if (layerManager == null) return;
 
         Object targetEntity = edit.getTargetEntity();
+        if (targetEntity instanceof shipeditor.representation.weapon.ProjectileSpecFile projectileSpec) {
+            layerManager.markStandaloneProjectileUnsaved(projectileSpec);
+            return;
+        }
+        if (targetEntity instanceof shipeditor.representation.ship.HullStyle
+                || targetEntity instanceof shipeditor.representation.ship.EngineStyle) {
+            layerManager.markStyleUnsaved(targetEntity);
+            return;
+        }
         if (targetEntity instanceof shipeditor.components.viewer.layers.ship.data.ShipSkin skin) {
             boolean matchedLayer = false;
             for (ViewerLayer layer : layerManager.getLayers()) {

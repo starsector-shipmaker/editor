@@ -168,35 +168,36 @@ public abstract class LayerPainter implements OpenGLPainter {
     }
 
     private void initLayerListeners() {
-        BusEventListener removalListener = event -> {
-            if (event instanceof ViewerLayerRemovalConfirmed checked) {
-                if (checked.removed() != this.getParentLayer())
-                    return;
-                this.cleanupForRemoval();
-            }
-        };
-        EventBus.subscribe(this, removalListener);
-        BusEventListener anchorDragListener = event -> {
-            if (event instanceof LayerAnchorDragged checked && checked.selected() == this) {
-                AffineTransform screenToWorld = checked.screenToWorld();
-                Point2D difference = checked.difference();
-                Point2D wP = screenToWorld.transform(difference, null);
-                double roundedX = Math.round(wP.getX() * 2) / 2.0;
-                double roundedY = Math.round(wP.getY() * 2) / 2.0;
-                Point2D corrected = new Point2D.Double(roundedX, roundedY);
-                updateAnchorOffset(corrected);
-            }
-        };
-        EventBus.subscribe(this, anchorDragListener);
+        EventBus.subscribe(this, ViewerLayerRemovalConfirmed.class, LayerPainter::onLayerRemovalConfirmed);
+        EventBus.subscribe(this, LayerAnchorDragged.class, LayerPainter::onLayerAnchorDragged);
+        EventBus.subscribe(this, LayerRotationQueued.class, LayerPainter::onLayerRotationQueued);
+    }
 
-        BusEventListener rotationListener = event -> {
-            if (event instanceof LayerRotationQueued checked) {
-                if (checked.layer() != this)
-                    return;
-                this.rotateToTarget(checked.worldTarget());
-            }
-        };
-        EventBus.subscribe(this, rotationListener);
+    private void onLayerRemovalConfirmed(ViewerLayerRemovalConfirmed checked) {
+        if (checked.removed() != this.getParentLayer()) {
+            return;
+        }
+        this.cleanupForRemoval();
+    }
+
+    private void onLayerAnchorDragged(LayerAnchorDragged checked) {
+        if (checked.selected() != this) {
+            return;
+        }
+        AffineTransform screenToWorld = checked.screenToWorld();
+        Point2D difference = checked.difference();
+        Point2D wP = screenToWorld.transform(difference, null);
+        double roundedX = Math.round(wP.getX() * 2) / 2.0;
+        double roundedY = Math.round(wP.getY() * 2) / 2.0;
+        Point2D corrected = new Point2D.Double(roundedX, roundedY);
+        updateAnchorOffset(corrected);
+    }
+
+    private void onLayerRotationQueued(LayerRotationQueued checked) {
+        if (checked.layer() != this) {
+            return;
+        }
+        this.rotateToTarget(checked.worldTarget());
     }
 
     /**

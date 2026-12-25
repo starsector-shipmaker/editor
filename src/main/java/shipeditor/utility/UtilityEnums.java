@@ -56,6 +56,8 @@ public class UtilityEnums {
     HULL,
     VARIANT,
     SKIN,
+    PROJECTILE,
+    STYLE,
     NONE
 }
 

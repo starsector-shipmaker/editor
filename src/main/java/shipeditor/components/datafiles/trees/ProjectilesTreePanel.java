@@ -4,31 +4,44 @@ import shipeditor.utility.text.StringManager;
 
 import lombok.extern.log4j.Log4j2;
 import shipeditor.communication.EventBus;
+import shipeditor.communication.events.components.ComponentEvents.StandaloneDataDirtyChanged;
+import shipeditor.communication.events.viewer.ViewerRepaintQueued;
 import shipeditor.components.ComponentEnums.OpenDataTarget;
+import shipeditor.components.instrument.weapon.WeaponFirePanelUtilities;
+import shipeditor.components.viewer.layers.LayerManager;
 import shipeditor.components.viewer.layers.weapon.ProjectileLayer;
 import shipeditor.components.viewer.layers.weapon.ProjectileLayerPainter;
 import shipeditor.parsing.FileUtilities;
 import shipeditor.parsing.loading.FileLoading;
+import shipeditor.parsing.saving.SaveCoordinator;
+import shipeditor.parsing.saving.SaveProjectileAction;
 import shipeditor.persistence.GameDataPackage;
 import shipeditor.persistence.SettingsManager;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.weapon.ProjectileSpecFile;
+import shipeditor.undo.UndoOverseer;
+import shipeditor.undo.edits.features.PropertyValueEdit;
+import shipeditor.utility.UtilityEnums.EditCategory;
 import shipeditor.utility.components.ComponentUtilities;
 import shipeditor.utility.graphics.SmartColorPaste;
 import shipeditor.utility.graphics.Sprite;
+import shipeditor.utility.overseers.StaticController;
 
 import javax.swing.AbstractAction;
+import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JTree;
+import javax.swing.SwingUtilities;
 import javax.swing.event.TreeSelectionEvent;
 import javax.swing.event.TreeSelectionListener;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.MutableTreeNode;
 import javax.swing.tree.TreePath;
 import java.awt.Color;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseAdapter;
@@ -39,11 +52,17 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 import com.fasterxml.jackson.databind.JsonNode;
 import shipeditor.communication.events.files.FileEvents.WeaponTreeReloadQueued;
 
 @Log4j2
 public class ProjectilesTreePanel extends DataTreePanel {
+
+    private ProjectileSpecFile currentDisplayedSpec;
+    private JButton saveProjectileButton;
 
     public ProjectilesTreePanel() {
         super("Projectile file packages");
@@ -60,6 +79,8 @@ public class ProjectilesTreePanel extends DataTreePanel {
         EventBus.subscribe(this, event -> {
             if (event instanceof WeaponTreeReloadQueued) {
                 this.queueReload();
+            } else if (event instanceof StandaloneDataDirtyChanged) {
+                updateSaveButtonState();
             }
         });
 
@@ -181,10 +202,42 @@ public class ProjectilesTreePanel extends DataTreePanel {
         }
     }
 
+    @Override
+    protected void resetInfoPanel() {
+        currentDisplayedSpec = null;
+        saveProjectileButton = null;
+        super.resetInfoPanel();
+    }
+
+    private void updateSaveButtonState() {
+        if (saveProjectileButton == null || currentDisplayedSpec == null) {
+            return;
+        }
+        LayerManager manager = StaticController.getLayerManager();
+        boolean dirty = manager != null && manager.isStandaloneProjectileDirty(currentDisplayedSpec);
+        saveProjectileButton.setText(dirty ? "Save Projectile *" : "Save Projectile");
+        saveProjectileButton.setEnabled(dirty);
+    }
+
     private void updateEntryPanel(ProjectileSpecFile spec) {
+        currentDisplayedSpec = spec;
         JPanel infoPanel = getLeftInfoPanel();
         infoPanel.removeAll();
         infoPanel.setLayout(new javax.swing.BoxLayout(infoPanel, javax.swing.BoxLayout.Y_AXIS));
+
+        JPanel saveBar = new JPanel(new FlowLayout(FlowLayout.LEADING, 4, 2));
+        saveProjectileButton = new JButton("Save Projectile");
+        saveProjectileButton.addActionListener(e -> {
+            if (!SaveCoordinator.commitFocusedEditor()) {
+                return;
+            }
+            SaveProjectileAction.saveProjectileSpec(spec, null);
+            updateSaveButtonState();
+        });
+        saveBar.add(saveProjectileButton);
+        saveBar.setAlignmentX(LEFT_ALIGNMENT);
+        infoPanel.add(saveBar);
+        updateSaveButtonState();
 
         ComponentUtilities.InfoPanelBuilder builder = new ComponentUtilities.InfoPanelBuilder("Projectile Info");
 
@@ -202,70 +255,66 @@ public class ProjectilesTreePanel extends DataTreePanel {
         int row = builder.getRow();
 
         // Core identity fields
-        row = addStringEditor(specFilePanel, "ID", spec.getId(), spec::setId, row);
-        row = addStringEditor(specFilePanel, "Spec class", spec.getSpecClass(), spec::setSpecClass, row);
-        row = addStringEditor(specFilePanel, "Missile type", spec.getMissileType(), spec::setMissileType, row);
-        row = addStringEditor(specFilePanel, "Spawn type", spec.getSpawnType(), spec::setSpawnType, row);
+        row = addStringEditor(spec, specFilePanel, "ID", spec::getId, spec::setId, row);
+        row = addStringEditor(spec, specFilePanel, "Spec class", spec::getSpecClass, spec::setSpecClass, row);
+        row = addStringEditor(spec, specFilePanel, "Missile type", spec::getMissileType, spec::setMissileType, row);
+        row = addStringEditor(spec, specFilePanel, "Spawn type", spec::getSpawnType, spec::setSpawnType, row);
 
         // Sprite paths
-        row = addStringEditor(specFilePanel, "Sprite", spec.getSprite(), spec::setSprite, row);
-        row = addStringEditor(specFilePanel, "Bullet sprite", spec.getBulletSprite(), spec::setBulletSprite, row);
+        row = addStringEditor(spec, specFilePanel, "Sprite", spec::getSprite, spec::setSprite, row);
+        row = addStringEditor(spec, specFilePanel, "Bullet sprite", spec::getBulletSprite, spec::setBulletSprite, row);
 
-        // Geometry
+        // Geometry (read-only derived size/center)
         if (spec.getSize() != null) {
-            row = addStringEditor(specFilePanel, "Size (int[])", Arrays.toString(spec.getSize()), val -> {
-            }, row); // Just display for now
+            row = addReadOnlyField(specFilePanel, "Size (int[])", Arrays.toString(spec.getSize()), row);
         }
         if (spec.getCenter() != null) {
             Point2D.Double center = spec.getCenter();
-            row = addStringEditor(specFilePanel, "Center", String.format("[%.1f, %.1f]", center.x, center.y), val -> {
-            }, row);
+            row = addReadOnlyField(specFilePanel, "Center", String.format("[%.1f, %.1f]", center.x, center.y), row);
         }
-        row = addDoubleEditor(specFilePanel, "Length", spec.getLength(), spec::setLength, row);
-        row = addDoubleEditor(specFilePanel, "Width", spec.getWidth(), spec::setWidth, row);
+        row = addDoubleEditor(spec, specFilePanel, "Length", spec::getLength, spec::setLength, row);
+        row = addDoubleEditor(spec, specFilePanel, "Width", spec::getWidth, spec::setWidth, row);
 
         // Collision
-        row = addDoubleEditor(specFilePanel, "Collision radius", spec.getCollisionRadius(), spec::setCollisionRadius,
-                row);
-        row = addStringEditor(specFilePanel, "Collision class", spec.getCollisionClass(), spec::setCollisionClass, row);
-        row = addStringEditor(specFilePanel, "Collision (fighter)", spec.getCollisionClassByFighter(),
+        row = addDoubleEditor(spec, specFilePanel, "Collision radius", spec::getCollisionRadius, spec::setCollisionRadius, row);
+        row = addStringEditor(spec, specFilePanel, "Collision class", spec::getCollisionClass, spec::setCollisionClass, row);
+        row = addStringEditor(spec, specFilePanel, "Collision (fighter)", spec::getCollisionClassByFighter,
                 spec::setCollisionClassByFighter, row);
 
-        // Colors (Editable via text for simplicity in tree panel)
-        row = addColorEditor(specFilePanel, "Fringe color", spec.getFringeColor(), spec::setFringeColor, row);
-        row = addColorEditor(specFilePanel, "Core color", spec.getCoreColor(), spec::setCoreColor, row);
-        row = addColorEditor(specFilePanel, "Explosion color", spec.getExplosionColor(), spec::setExplosionColor, row);
-        row = addColorEditor(specFilePanel, "Glow color", spec.getGlowColor(), spec::setGlowColor, row);
+        // Colors (Editable via text or smart-paste for simplicity in tree panel)
+        row = addColorEditor(spec, specFilePanel, "Fringe color", spec::getFringeColor, spec::setFringeColor, row);
+        row = addColorEditor(spec, specFilePanel, "Core color", spec::getCoreColor, spec::setCoreColor, row);
+        row = addColorEditor(spec, specFilePanel, "Explosion color", spec::getExplosionColor, spec::setExplosionColor, row);
+        row = addColorEditor(spec, specFilePanel, "Glow color", spec::getGlowColor, spec::setGlowColor, row);
 
         // Visual params
-        row = addDoubleEditor(specFilePanel, "Explosion radius", spec.getExplosionRadius(), spec::setExplosionRadius,
-                row);
-        row = addDoubleEditor(specFilePanel, "Glow radius", spec.getGlowRadius(), spec::setGlowRadius, row);
-        row = addDoubleEditor(specFilePanel, "Hit glow radius", spec.getHitGlowRadius(), spec::setHitGlowRadius, row);
-        row = addDoubleEditor(specFilePanel, "Fade time", spec.getFadeTime(), spec::setFadeTime, row);
-        row = addDoubleEditor(specFilePanel, "Flameout time", spec.getFlameoutTime(), spec::setFlameoutTime, row);
-        row = addDoubleEditor(specFilePanel, "No engine glow time", spec.getNoEngineGlowTime(),
+        row = addDoubleEditor(spec, specFilePanel, "Explosion radius", spec::getExplosionRadius, spec::setExplosionRadius, row);
+        row = addDoubleEditor(spec, specFilePanel, "Glow radius", spec::getGlowRadius, spec::setGlowRadius, row);
+        row = addDoubleEditor(spec, specFilePanel, "Hit glow radius", spec::getHitGlowRadius, spec::setHitGlowRadius, row);
+        row = addDoubleEditor(spec, specFilePanel, "Fade time", spec::getFadeTime, spec::setFadeTime, row);
+        row = addDoubleEditor(spec, specFilePanel, "Flameout time", spec::getFlameoutTime, spec::setFlameoutTime, row);
+        row = addDoubleEditor(spec, specFilePanel, "No engine glow time", spec::getNoEngineGlowTime,
                 spec::setNoEngineGlowTime, row);
-        row = addDoubleEditor(specFilePanel, "Arming time", spec.getArmingTime(), spec::setArmingTime, row);
+        row = addDoubleEditor(spec, specFilePanel, "Arming time", spec::getArmingTime, spec::setArmingTime, row);
 
         // Texture
-        row = addDoubleEditor(specFilePanel, "Texture scroll speed", spec.getTextureScrollSpeed(),
+        row = addDoubleEditor(spec, specFilePanel, "Texture scroll speed", spec::getTextureScrollSpeed,
                 spec::setTextureScrollSpeed, row);
-        row = addDoubleEditor(specFilePanel, "Pixels per texel", spec.getPixelsPerTexel(), spec::setPixelsPerTexel,
-                row);
-        row = addStringListEditor(specFilePanel, "Texture type", spec.getTextureType(), spec::setTextureType, row);
+        row = addDoubleEditor(spec, specFilePanel, "Pixels per texel", spec::getPixelsPerTexel, spec::setPixelsPerTexel, row);
+        row = addStringListEditor(spec, specFilePanel, "Texture type", spec::getTextureType, spec::setTextureType, row);
 
         // Effects / scripts
-        row = addStringEditor(specFilePanel, "On-fire effect", spec.getOnFireEffect(), spec::setOnFireEffect, row);
-        row = addStringEditor(specFilePanel, "On-hit effect", spec.getOnHitEffect(), spec::setOnHitEffect, row);
+        row = addStringEditor(spec, specFilePanel, "On-fire effect", spec::getOnFireEffect, spec::setOnFireEffect, row);
+        row = addStringEditor(spec, specFilePanel, "On-hit effect", spec::getOnHitEffect, spec::setOnHitEffect, row);
 
         // Passthrough flags
-        row = addBooleanEditor(specFilePanel, "Pass-through missiles", spec.getPassThroughMissiles(),
+        row = addBooleanEditor(spec, specFilePanel, "Pass-through missiles", spec::getPassThroughMissiles,
                 spec::setPassThroughMissiles, row);
-        row = addBooleanEditor(specFilePanel, "Pass-through fighters", spec.getPassThroughFighters(),
+        row = addBooleanEditor(spec, specFilePanel, "Pass-through fighters", spec::getPassThroughFighters,
                 spec::setPassThroughFighters, row);
-        row = addBooleanEditor(specFilePanel, "Pass-through fighters (destroyed)",
-                spec.getPassThroughFightersOnlyWhenDestroyed(), spec::setPassThroughFightersOnlyWhenDestroyed, row);
+        row = addBooleanEditor(spec, specFilePanel, "Pass-through fighters (destroyed)",
+                spec::getPassThroughFightersOnlyWhenDestroyed,
+                spec::setPassThroughFightersOnlyWhenDestroyed, row);
 
         // Complex nested specs (just show as read-only text area for now)
         row = addJsonSummary(specFilePanel, "Engine spec", spec.getEngineSpec(), row);
@@ -287,6 +336,36 @@ public class ProjectilesTreePanel extends DataTreePanel {
         infoPanel.repaint();
     }
 
+    private <T> void commitUndoableChange(ProjectileSpecFile spec,
+                                          String propertyName,
+                                          T oldValue,
+                                          T newValue,
+                                          Consumer<T> setter) {
+        if (Objects.equals(oldValue, newValue)) {
+            return;
+        }
+        setter.accept(newValue);
+        PropertyValueEdit<T> edit = new PropertyValueEdit<>(
+                "Projectile " + propertyName,
+                EditCategory.PROJECTILE,
+                spec,
+                null,
+                oldValue,
+                newValue,
+                setter,
+                () -> SwingUtilities.invokeLater(() -> {
+                    if (currentDisplayedSpec == spec) {
+                        updateEntryPanel(spec);
+                    } else {
+                        updateSaveButtonState();
+                    }
+                    EventBus.publish(new ViewerRepaintQueued());
+                })
+        );
+        UndoOverseer.post(edit);
+        EventBus.publish(new ViewerRepaintQueued());
+    }
+
     private Sprite loadProjectileSprite(ProjectileSpecFile spec) {
         String spritePath = spec.getSprite();
         if (spritePath == null || spritePath.isBlank()) {
@@ -303,124 +382,134 @@ public class ProjectilesTreePanel extends DataTreePanel {
         return null;
     }
 
-    private static int addStringEditor(JPanel container, String key, String value,
-            java.util.function.Consumer<String> setter, int row) {
+    private static int addReadOnlyField(JPanel container, String key, String value, int row) {
         javax.swing.JTextField field = new javax.swing.JTextField(value != null ? value : "", 15);
-        field.addActionListener(e -> setter.accept(field.getText().isEmpty() ? null : field.getText()));
-        field.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                setter.accept(field.getText().isEmpty() ? null : field.getText());
-            }
-        });
+        field.setEditable(false);
         ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), field, row++);
         return row;
     }
 
-    private static int addStringListEditor(JPanel container, String key, java.util.List<String> value,
-            java.util.function.Consumer<java.util.List<String>> setter, int row) {
+    private int addStringEditor(ProjectileSpecFile spec, JPanel container, String key,
+                                Supplier<String> getter, Consumer<String> setter, int row) {
+        String initial = getter.get();
+        javax.swing.JTextField field = new javax.swing.JTextField(initial != null ? initial : "", 15);
+        Runnable commit = () -> {
+            String oldVal = getter.get();
+            String newVal = field.getText().isEmpty() ? null : field.getText();
+            commitUndoableChange(spec, key, oldVal, newVal, setter);
+        };
+        field.addActionListener(e -> commit.run());
+        WeaponFirePanelUtilities.commitOnFocusLoss(field);
+        ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), field, row++);
+        return row;
+    }
+
+    private int addStringListEditor(ProjectileSpecFile spec, JPanel container, String key,
+                                    Supplier<List<String>> getter, Consumer<List<String>> setter, int row) {
+        List<String> value = getter.get();
         String text = value == null ? "" : String.join(", ", value);
         javax.swing.JTextField field = new javax.swing.JTextField(text, 15);
-        java.awt.event.ActionListener updater = e -> {
+        field.addActionListener(e -> {
+            List<String> oldVal = getter.get();
+            List<String> newVal;
             if (field.getText().isEmpty()) {
-                setter.accept(null);
+                newVal = null;
             } else {
-                java.util.List<String> list = java.util.Arrays.stream(field.getText().split(","))
-                        .map(s -> s.trim())
+                List<String> list = Arrays.stream(field.getText().split(","))
+                        .map(String::trim)
                         .filter(s -> !s.isEmpty())
-                        .collect(java.util.stream.Collectors.toList());
-                setter.accept(list.isEmpty() ? null : list);
+                        .toList();
+                newVal = list.isEmpty() ? null : new java.util.ArrayList<>(list);
             }
-        };
-        field.addActionListener(updater);
-        field.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                updater.actionPerformed(null);
-            }
+            commitUndoableChange(spec, key, oldVal, newVal, setter);
         });
+        WeaponFirePanelUtilities.commitOnFocusLoss(field);
         ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), field, row++);
         return row;
     }
 
-    private static int addDoubleEditor(JPanel container, String key, Double value,
-            java.util.function.Consumer<Double> setter, int row) {
+    private int addDoubleEditor(ProjectileSpecFile spec, JPanel container, String key,
+                                Supplier<Double> getter, Consumer<Double> setter, int row) {
+        Double value = getter.get();
         String formatted = value != null
                 ? ((Double.compare(value, Math.floor(value)) == 0) ? String.valueOf(value.intValue()) : String.valueOf(value))
                 : "";
         javax.swing.JTextField field = new javax.swing.JTextField(formatted, 15);
-        java.awt.event.ActionListener updater = e -> {
+        WeaponFirePanelUtilities.installValidationReset(field);
+        field.addActionListener(e -> {
             try {
-                if (field.getText().isEmpty())
-                    setter.accept(null);
-                else
-                    setter.accept(Double.parseDouble(field.getText()));
+                String raw = field.getText().trim();
+                Double newVal = raw.isEmpty() ? null : Double.parseDouble(raw);
+                WeaponFirePanelUtilities.clearFieldValidation(field);
+                commitUndoableChange(spec, key, getter.get(), newVal, setter);
             } catch (NumberFormatException ex) {
-            }
-        };
-        field.addActionListener(updater);
-        field.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                updater.actionPerformed(null);
+                WeaponFirePanelUtilities.setFieldValidationError(field, "Enter a valid number");
             }
         });
+        WeaponFirePanelUtilities.commitOnFocusLoss(field);
         ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), field, row++);
         return row;
     }
 
-    private static int addBooleanEditor(JPanel container, String key, Boolean value,
-            java.util.function.Consumer<Boolean> setter, int row) {
+    private int addBooleanEditor(ProjectileSpecFile spec, JPanel container, String key,
+                                 Supplier<Boolean> getter, Consumer<Boolean> setter, int row) {
+        Boolean value = getter.get();
         javax.swing.JCheckBox check = new javax.swing.JCheckBox();
         check.setSelected(Boolean.TRUE.equals(value));
-        check.addActionListener(e -> setter.accept(check.isSelected()));
+        check.addActionListener(e -> commitUndoableChange(spec, key, getter.get(), check.isSelected(), setter));
         ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), check, row++);
         return row;
     }
 
-    private static int addColorEditor(JPanel container, String key, Color color,
-            java.util.function.Consumer<Color> setter, int row) {
+    private int addColorEditor(ProjectileSpecFile spec, JPanel container, String key,
+                               Supplier<Color> getter, Consumer<Color> setter, int row) {
+        Color color = getter.get();
         String text = color == null ? ""
                 : String.format("%d, %d, %d, %d", color.getRed(), color.getGreen(), color.getBlue(), color.getAlpha());
         javax.swing.JTextField field = new javax.swing.JTextField(text, 15);
+        WeaponFirePanelUtilities.installValidationReset(field);
         SmartColorPaste.install(field, pastedColor -> {
             String starsectorFormat = pastedColor.getRed() + ", " + pastedColor.getGreen() + ", "
                     + pastedColor.getBlue() + ", " + pastedColor.getAlpha();
             field.setText(starsectorFormat);
-            setter.accept(pastedColor);
+            WeaponFirePanelUtilities.clearFieldValidation(field);
+            commitUndoableChange(spec, key, getter.get(), pastedColor, setter);
         });
-        java.awt.event.ActionListener updater = e -> {
+        field.addActionListener(e -> {
             try {
-                if (field.getText().isEmpty()) {
-                    setter.accept(null);
+                String raw = field.getText().trim();
+                Color newColor;
+                if (raw.isEmpty()) {
+                    newColor = null;
                 } else {
-                    String[] parts = field.getText().split(",");
-                    if (parts.length >= 3) {
-                        int r = Integer.parseInt(parts[0].trim());
-                        int g = Integer.parseInt(parts[1].trim());
-                        int b = Integer.parseInt(parts[2].trim());
-                        int a = parts.length >= 4 ? Integer.parseInt(parts[3].trim()) : 255;
-                        setter.accept(new Color(r, g, b, a));
+                    String[] parts = raw.split(",");
+                    if (parts.length < 3 || parts.length > 4) {
+                        WeaponFirePanelUtilities.setFieldValidationError(field, "Enter R, G, B or R, G, B, A");
+                        return;
                     }
+                    int r = parseColorComponent(parts[0]);
+                    int g = parseColorComponent(parts[1]);
+                    int b = parseColorComponent(parts[2]);
+                    int a = parts.length == 4 ? parseColorComponent(parts[3]) : 255;
+                    newColor = new Color(r, g, b, a);
                 }
-            } catch (NumberFormatException ex) {
-            }
-        };
-        field.addActionListener(updater);
-        field.addFocusListener(new java.awt.event.FocusAdapter() {
-            @Override
-            public void focusLost(java.awt.event.FocusEvent e) {
-                updater.actionPerformed(null);
+                WeaponFirePanelUtilities.clearFieldValidation(field);
+                commitUndoableChange(spec, key, getter.get(), newColor, setter);
+            } catch (IllegalArgumentException ex) {
+                WeaponFirePanelUtilities.setFieldValidationError(field, "Color components must be integers 0-255");
             }
         });
-        shipeditor.utility.graphics.SmartColorPaste.install(field, pastedColor -> {
-            String starsectorFormat = pastedColor.getRed() + ", " + pastedColor.getGreen() + ", "
-                    + pastedColor.getBlue() + ", " + pastedColor.getAlpha();
-            field.setText(starsectorFormat);
-            setter.accept(pastedColor);
-        });
+        WeaponFirePanelUtilities.commitOnFocusLoss(field);
         ComponentUtilities.addLabelAndComponent(container, new JLabel(key + ":"), field, row++);
         return row;
+    }
+
+    private static int parseColorComponent(String raw) {
+        int val = Integer.parseInt(raw.trim());
+        if (val < 0 || val > 255) {
+            throw new IllegalArgumentException("Color component out of range: " + val);
+        }
+        return val;
     }
 
     private static int addJsonSummary(JPanel container, String key, JsonNode node, int row) {

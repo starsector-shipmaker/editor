@@ -58,15 +58,18 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
 
     private final Path tableFilePath;
 
-    private String weaponID;
+    private volatile String weaponID;
 
-    private WeaponSpecFile specFile;
+    @Getter(lombok.AccessLevel.NONE)
+    private final Object specLoadLock = new Object();
 
-    private boolean specLoadAttempted;
+    private volatile WeaponSpecFile specFile;
 
-    private WeaponSprites sprites;
+    private volatile boolean specLoadAttempted;
 
-    private Sprite weaponImage;
+    private volatile WeaponSprites sprites;
+
+    private volatile Sprite weaponImage;
 
     public WeaponCSVEntry(Map<String, String> row, Path folder, Path tablePath) {
         this.rowData = row;
@@ -87,27 +90,41 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
     }
 
     public void setSpecFile(WeaponSpecFile weaponSpecFile) {
-        this.specFile = weaponSpecFile;
-        this.specLoadAttempted = weaponSpecFile != null;
+        synchronized (specLoadLock) {
+            this.specFile = weaponSpecFile;
+            this.specLoadAttempted = weaponSpecFile != null;
+        }
+    }
+
+    public boolean isSpecLoadAttempted() {
+        return specLoadAttempted;
     }
 
     public WeaponSpecFile getSpecFile() {
-        if (specFile == null && !specLoadAttempted) {
-            specLoadAttempted = true;
-            if (weaponID == null || weaponID.isBlank()) {
-                return null;
-            }
-            Path filePath = shipeditor.persistence.database.DatabaseQueryService.getFilePathForEntity(weaponID, StringConstants.WEAPON_TYPE);
-            if (filePath != null) {
-                specFile = FileLoading.loadWeaponFile(filePath.toFile());
-            } else {
-                log.debug("No weapon spec file path found for ID: {}", weaponID);
-                shipeditor.utility.DataProblemsRegistry.recordInPackage(
-                        shipeditor.utility.DataProblemsRegistry.Category.MISSING_WEAPON_SPEC, weaponID,
-                        packageFolderPath, "No .wpn spec file found for weapon ID");
-            }
+        WeaponSpecFile current = this.specFile;
+        if (current != null || specLoadAttempted) {
+            return current;
         }
-        return specFile;
+        String currentWeaponId = this.weaponID;
+        synchronized (specLoadLock) {
+            if (specFile == null && !specLoadAttempted) {
+                specLoadAttempted = true;
+                if (currentWeaponId == null || currentWeaponId.isBlank()) {
+                    return null;
+                }
+                Path filePath = shipeditor.persistence.database.DatabaseQueryService.getFilePathForEntity(
+                        currentWeaponId, StringConstants.WEAPON_TYPE);
+                if (filePath != null) {
+                    specFile = FileLoading.loadWeaponFile(filePath.toFile());
+                } else {
+                    log.debug("No weapon spec file path found for ID: {}", currentWeaponId);
+                    shipeditor.utility.DataProblemsRegistry.recordInPackage(
+                            shipeditor.utility.DataProblemsRegistry.Category.MISSING_WEAPON_SPEC, currentWeaponId,
+                            packageFolderPath, "No .wpn spec file found for weapon ID");
+                }
+            }
+            return specFile;
+        }
     }
 
     @Override
@@ -136,6 +153,19 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
             }
         }
         return WeaponType.BALLISTIC; // Fallback
+    }
+
+    /**
+     * Returns the weapon type only if the spec is already loaded in memory, without triggering database or file I/O.
+     *
+     * @return the cached {@link WeaponType}, or {@code null} when the spec has not been loaded yet
+     */
+    public WeaponType getKnownType() {
+        WeaponSpecFile loadedSpec = specFile;
+        if (loadedSpec == null || loadedSpec.getType() == null) {
+            return null;
+        }
+        return loadedSpec.getType();
     }
 
     public WeaponType getType() {
@@ -203,86 +233,99 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
     }
 
     public WeaponSprites getSprites() {
-        if (sprites == null) {
-            WeaponSprites spriteHolder = new WeaponSprites();
-            WeaponSpecFile weaponSpecFile = this.getSpecFile();
-
-            if (weaponSpecFile != null) {
-                int numFrames = weaponSpecFile.getNumFrames();
-                String turretSprite = weaponSpecFile.getTurretSprite();
-                setSpecSpriteWithFrames(turretSprite, numFrames,
-                        spriteHolder::setTurretSprite, spriteHolder::setTurretSpriteFrames);
-                String turretGunSprite = weaponSpecFile.getTurretGunSprite();
-                setSpecSpriteWithFrames(turretGunSprite, numFrames,
-                        spriteHolder::setTurretGunSprite, spriteHolder::setTurretGunSpriteFrames);
-                String turretGlowSprite = weaponSpecFile.getTurretGlowSprite();
-                setSpecSpriteWithFrames(turretGlowSprite, numFrames,
-                        spriteHolder::setTurretGlowSprite, spriteHolder::setTurretGlowSpriteFrames);
-                String turretUnderSprite = weaponSpecFile.getTurretUnderSprite();
-                setSpecSpriteWithFrames(turretUnderSprite, numFrames,
-                        spriteHolder::setTurretUnderSprite, spriteHolder::setTurretUnderSpriteFrames);
-
-                String hardpointSprite = weaponSpecFile.getHardpointSprite();
-                setSpecSpriteWithFrames(hardpointSprite, numFrames,
-                        spriteHolder::setHardpointSprite, spriteHolder::setHardpointSpriteFrames);
-                String hardpointGunSprite = weaponSpecFile.getHardpointGunSprite();
-                setSpecSpriteWithFrames(hardpointGunSprite, numFrames,
-                        spriteHolder::setHardpointGunSprite, spriteHolder::setHardpointGunSpriteFrames);
-                String hardpointGlowSprite = weaponSpecFile.getHardpointGlowSprite();
-                setSpecSpriteWithFrames(hardpointGlowSprite, numFrames,
-                        spriteHolder::setHardpointGlowSprite, spriteHolder::setHardpointGlowSpriteFrames);
-                String hardpointUnderSprite = weaponSpecFile.getHardpointUnderSprite();
-                setSpecSpriteWithFrames(hardpointUnderSprite, numFrames,
-                        spriteHolder::setHardpointUnderSprite, spriteHolder::setHardpointUnderSpriteFrames);
-            }
-
-            sprites = spriteHolder;
+        WeaponSprites existing = this.sprites;
+        if (existing != null) {
+            return existing;
         }
-        return sprites;
+        synchronized (specLoadLock) {
+            if (sprites == null) {
+                WeaponSprites spriteHolder = new WeaponSprites();
+                WeaponSpecFile weaponSpecFile = this.getSpecFile();
+
+                if (weaponSpecFile != null) {
+                    int numFrames = weaponSpecFile.getNumFrames();
+                    String turretSprite = weaponSpecFile.getTurretSprite();
+                    setSpecSpriteWithFrames(turretSprite, numFrames,
+                            spriteHolder::setTurretSprite, spriteHolder::setTurretSpriteFrames);
+                    String turretGunSprite = weaponSpecFile.getTurretGunSprite();
+                    setSpecSpriteWithFrames(turretGunSprite, numFrames,
+                            spriteHolder::setTurretGunSprite, spriteHolder::setTurretGunSpriteFrames);
+                    String turretGlowSprite = weaponSpecFile.getTurretGlowSprite();
+                    setSpecSpriteWithFrames(turretGlowSprite, numFrames,
+                            spriteHolder::setTurretGlowSprite, spriteHolder::setTurretGlowSpriteFrames);
+                    String turretUnderSprite = weaponSpecFile.getTurretUnderSprite();
+                    setSpecSpriteWithFrames(turretUnderSprite, numFrames,
+                            spriteHolder::setTurretUnderSprite, spriteHolder::setTurretUnderSpriteFrames);
+
+                    String hardpointSprite = weaponSpecFile.getHardpointSprite();
+                    setSpecSpriteWithFrames(hardpointSprite, numFrames,
+                            spriteHolder::setHardpointSprite, spriteHolder::setHardpointSpriteFrames);
+                    String hardpointGunSprite = weaponSpecFile.getHardpointGunSprite();
+                    setSpecSpriteWithFrames(hardpointGunSprite, numFrames,
+                            spriteHolder::setHardpointGunSprite, spriteHolder::setHardpointGunSpriteFrames);
+                    String hardpointGlowSprite = weaponSpecFile.getHardpointGlowSprite();
+                    setSpecSpriteWithFrames(hardpointGlowSprite, numFrames,
+                            spriteHolder::setHardpointGlowSprite, spriteHolder::setHardpointGlowSpriteFrames);
+                    String hardpointUnderSprite = weaponSpecFile.getHardpointUnderSprite();
+                    setSpecSpriteWithFrames(hardpointUnderSprite, numFrames,
+                            spriteHolder::setHardpointUnderSprite, spriteHolder::setHardpointUnderSpriteFrames);
+                }
+
+                sprites = spriteHolder;
+            }
+            return sprites;
+        }
     }
 
     public Sprite getWeaponImage() {
-        if (weaponImage == null) {
-            WeaponSprites spriteHolder = this.getSprites();
-
-            var turretSprite = spriteHolder.getTurretSprite();
-            if (turretSprite == null) return null;
-            BufferedImage turretMain = turretSprite.getImage();
-
-            var turretGunSprite = spriteHolder.getTurretGunSprite();
-            BufferedImage turretGun = null;
-            if (turretGunSprite != null) {
-                turretGun = turretGunSprite.getImage();
-            }
-
-            BufferedImage combinedImage = new BufferedImage(turretMain.getWidth(), turretMain.getHeight(),
-                    BufferedImage.TYPE_INT_ARGB);
-
-            Graphics2D g2d = combinedImage.createGraphics();
-
-            boolean barrelsBelow = false;
-            WeaponSpecFile loadedSpec = getSpecFile();
-            var renderHints = loadedSpec != null ? loadedSpec.getRenderHints() : null;
-            if (renderHints != null && renderHints.contains(StringConstants.RENDER_BARREL_BELOW)) {
-                barrelsBelow = true;
-            }
-
-            if (barrelsBelow) {
-                if (turretGun != null) {
-                    g2d.drawImage(turretGun, 0, 0, null);
-                }
-                g2d.drawImage(turretMain, 0, 0, null);
-            } else {
-                g2d.drawImage(turretMain, 0, 0, null);
-                if (turretGun != null) {
-                    g2d.drawImage(turretGun, 0, 0, null);
-                }
-            }
-
-            g2d.dispose();
-            weaponImage = new Sprite(combinedImage, turretSprite.getPath(), turretSprite.getFilename());
+        Sprite existing = this.weaponImage;
+        if (existing != null) {
+            return existing;
         }
-        return weaponImage;
+        synchronized (specLoadLock) {
+            if (weaponImage == null) {
+                WeaponSprites spriteHolder = this.getSprites();
+
+                var turretSprite = spriteHolder.getTurretSprite();
+                if (turretSprite == null) return null;
+                BufferedImage turretMain = turretSprite.getImage();
+
+                var turretGunSprite = spriteHolder.getTurretGunSprite();
+                BufferedImage turretGun = null;
+                if (turretGunSprite != null) {
+                    turretGun = turretGunSprite.getImage();
+                }
+
+                BufferedImage combinedImage = new BufferedImage(turretMain.getWidth(), turretMain.getHeight(),
+                        BufferedImage.TYPE_INT_ARGB);
+
+                Graphics2D g2d = combinedImage.createGraphics();
+                try {
+                    boolean barrelsBelow = false;
+                    WeaponSpecFile loadedSpec = getSpecFile();
+                    var renderHints = loadedSpec != null ? loadedSpec.getRenderHints() : null;
+                    if (renderHints != null && renderHints.contains(StringConstants.RENDER_BARREL_BELOW)) {
+                        barrelsBelow = true;
+                    }
+
+                    if (barrelsBelow) {
+                        if (turretGun != null) {
+                            g2d.drawImage(turretGun, 0, 0, null);
+                        }
+                        g2d.drawImage(turretMain, 0, 0, null);
+                    } else {
+                        g2d.drawImage(turretMain, 0, 0, null);
+                        if (turretGun != null) {
+                            g2d.drawImage(turretGun, 0, 0, null);
+                        }
+                    }
+                } finally {
+                    g2d.dispose();
+                }
+                weaponImage = new Sprite(combinedImage, turretSprite.getPath(), turretSprite.getFilename());
+            }
+            return weaponImage;
+        }
     }
 
     @Override
@@ -497,7 +540,7 @@ public class WeaponCSVEntry implements LayerableEntry, InstallableEntry {
 
         WeaponType weaponType = this.getType();
         JLabel typeLabel = new JLabel(StringManager.getString("EMPTY_STRING_2") + weaponType.getDisplayedName() + "]");
-        typeLabel.setForeground(weaponType.getColor());
+        typeLabel.setForeground(weaponType.getUiTextColor(weaponPickPanel.getBackground()));
         typeLabel.setToolTipText(weaponType.getDisplayedName());
         weaponPickPanel.add(typeLabel);
 

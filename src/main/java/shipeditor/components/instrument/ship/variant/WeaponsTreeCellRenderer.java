@@ -133,7 +133,7 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
         textLabel.setBorder(UIConstants.EMPTY_BORDER);
     }
 
-    private void handleFeatureAppearance(CustomTreeNode treeNode, InstalledFeature feature) {
+    private void handleFeatureAppearance(CustomTreeNode treeNode, InstalledFeature feature, boolean selected) {
         JLabel iconLabel = getIconLabel();
         JLabel textLabel = getTextLabel();
 
@@ -154,7 +154,7 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
         if (slot == null) {
             setForeground(Themes.getReddishFontColor());
             iconLabel.setText(StringManager.getString("SLOT_NOT_FOUND"));
-            iconLabel.setForeground(Color.RED);
+            iconLabel.setForeground(Themes.getErrorColor());
             iconLabel.setOpaque(false);
             iconLabel.setBorder(new EmptyBorder(1, 0, 0, 0));
 
@@ -165,7 +165,8 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
             slotTypeIcon.setVisible(true);
             WeaponType weaponType = slot.getWeaponType();
             slotTypeIcon.setText(StringManager.getString("EMPTY_STRING_2") + weaponType.getDisplayedName() + "]");
-            slotTypeIcon.setForeground(weaponType.getColor());
+            Color rowBg = selected ? getBackgroundSelectionColor() : getBackgroundNonSelectionColor();
+            slotTypeIcon.setForeground(weaponType.getUiTextColor(rowBg));
             slotTypeIcon.setOpaque(false);
             slotTypeIcon.setBorder(null);
 
@@ -187,14 +188,15 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
         upperRightLabel.setText(StringManager.getString("OP") + feature.getOPCost());
     }
 
-    private void handleEmptySlotAppearance(CustomTreeNode treeNode, WeaponSlotPoint slot) {
+    private void handleEmptySlotAppearance(CustomTreeNode treeNode, WeaponSlotPoint slot, boolean selected) {
         JLabel iconLabel = getIconLabel();
         JLabel textLabel = getTextLabel();
 
         slotTypeIcon.setVisible(true);
         WeaponType weaponType = slot.getWeaponType();
         slotTypeIcon.setText(StringManager.getString("EMPTY_STRING_2") + weaponType.getDisplayedName() + "]");
-        slotTypeIcon.setForeground(weaponType.getColor());
+        Color rowBg = selected ? getBackgroundSelectionColor() : getBackgroundNonSelectionColor();
+        slotTypeIcon.setForeground(weaponType.getUiTextColor(rowBg));
         slotTypeIcon.setOpaque(false);
         slotTypeIcon.setBorder(null);
 
@@ -256,9 +258,9 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
             if (object instanceof FittedWeaponGroup checked) {
                 this.handleGroupAppearance(treeNode, checked);
             } else if (object instanceof InstalledFeature checked && leaf) {
-                this.handleFeatureAppearance(treeNode, checked);
+                this.handleFeatureAppearance(treeNode, checked, selected);
             } else if (object instanceof WeaponSlotPoint emptySlot) {
-                this.handleEmptySlotAppearance(treeNode, emptySlot);
+                this.handleEmptySlotAppearance(treeNode, emptySlot, selected);
             } else {
                 textLabel.setText(" " + value);
                 if (value.toString().startsWith("Unassigned Slots")) {
@@ -272,7 +274,7 @@ public class WeaponsTreeCellRenderer extends SortableTreeCellRenderer {
         } catch (Exception e) {
             log.error("Silent Swing exception caught during cell render for row {}", row, e);
             getTextLabel().setText(StringManager.getString("RENDER_ERROR"));
-            getTextLabel().setForeground(Color.RED);
+            getTextLabel().setForeground(Themes.getErrorColor());
             return this;
         }
     }

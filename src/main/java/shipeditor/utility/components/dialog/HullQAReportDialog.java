@@ -2,7 +2,6 @@ package shipeditor.utility.components.dialog;
 
 import shipeditor.utility.text.StringManager;
 import shipeditor.components.datafiles.entities.ShipCSVEntry;
-import shipeditor.parsing.loading.FileLoading;
 import shipeditor.persistence.database.DatabaseQueryService;
 import shipeditor.persistence.database.IndexedFile;
 import shipeditor.representation.GameDataRepository;
@@ -33,7 +32,8 @@ public class HullQAReportDialog extends AbstractQAReportDialog {
 
         for (IndexedFile f : hullFiles) {
             try {
-                HullSpecFile spec = FileLoading.loadHullFile(f.getFilePath().toFile());
+                HullSpecFile spec = shipeditor.parsing.loading.JsonSpecLoader.loadHullFile(
+                        f.getFilePath().toFile(), false);
                 if (spec == null) {
                     continue;
                 }

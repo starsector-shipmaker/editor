@@ -156,7 +156,11 @@ public final class ShipSkin {
         log.info("Invalidating built-ins of {}: cleaning up features.",
                 "#" + this.hashCode() + " [" + this + "]");
         if (initializedBuiltIns != null) {
-            initializedBuiltIns.forEach((s, feature) -> feature.cleanupForRemoval());
+            initializedBuiltIns.forEach((s, feature) -> {
+                if (feature != null) {
+                    feature.cleanupForRemoval();
+                }
+            });
             initializedBuiltIns = null;
         }
     }
@@ -172,7 +176,13 @@ public final class ShipSkin {
 
             if (builtInWeapons != null) {
                 builtInWeapons.forEach((slotID, weaponEntry) -> {
+                    if (weaponEntry == null) {
+                        return;
+                    }
                     WeaponSpecFile specFile = weaponEntry.getSpecFile();
+                    if (specFile == null) {
+                        return;
+                    }
                     WeaponPainter weaponPainter = weaponEntry.createPainterFromEntry(null, specFile);
                     InstalledFeature feature = InstalledFeature.of(slotID, weaponEntry.getWeaponID(),
                             weaponPainter, weaponEntry);

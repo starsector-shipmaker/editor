@@ -394,8 +394,8 @@ public final class ViewerLayersPanel extends SortableTabbedPane {
                     
                     JMenuItem createLayer = new JMenuItem(StringManager.getString("CREATE_NEW_LAYER"));
                     createLayer.addActionListener(event -> {
-                        Object[] options = {"Ship Layer", "Weapon Layer"};
-                        int result = JOptionPane.showOptionDialog(null,
+                        Object[] options = {"Ship Layer", "Weapon Layer", "Cancel"};
+                        int result = JOptionPane.showOptionDialog(ViewerLayersPanel.this,
                                 StringManager.getString("SELECT_NEW_LAYER_TYPE_MSG"),
                                 "Create New Layer",
                                 JOptionPane.YES_NO_CANCEL_OPTION,

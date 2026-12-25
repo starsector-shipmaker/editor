@@ -132,7 +132,7 @@ public class SaveCSVAction {
     private static boolean confirmShipRows(List<Map<String, String>> rows) {
         String warning = getValidationWarningMessage(rows);
         if (warning == null) return true;
-        return JOptionPane.showConfirmDialog(null, warning, "CSV Validation Failed",
+        return JOptionPane.showConfirmDialog(Errors.resolveDialogOwner(), warning, "CSV Validation Failed",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 

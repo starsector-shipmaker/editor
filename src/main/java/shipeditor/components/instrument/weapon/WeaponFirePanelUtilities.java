@@ -2,9 +2,11 @@ package shipeditor.components.instrument.weapon;
 
 import shipeditor.utility.text.StringManager;
 
+import shipeditor.parsing.saving.SaveCoordinator;
 import shipeditor.representation.weapon.WeaponSpecFile;
 import shipeditor.utility.components.ComponentUtilities;
 import shipeditor.utility.components.MouseoverLabelListener;
+import shipeditor.utility.components.widgets.SimpleDocumentListener;
 import shipeditor.utility.graphics.ColorUtilities;
 import shipeditor.utility.themes.Themes;
 import com.formdev.flatlaf.ui.FlatLineBorder;
@@ -24,6 +26,36 @@ import java.util.function.Supplier;
 
 public class WeaponFirePanelUtilities {
 
+    private static final String OUTLINE_PROPERTY = "JComponent.outline";
+    private static final String OUTLINE_ERROR = "error";
+    private static final String DEFAULT_TOOLTIP_PROPERTY = "validation.defaultTooltip";
+
+    public static void installValidationReset(JTextField field) {
+        field.putClientProperty(DEFAULT_TOOLTIP_PROPERTY, field.getToolTipText());
+        field.getDocument().addDocumentListener(new SimpleDocumentListener(() -> clearFieldValidation(field)));
+    }
+
+    public static void setFieldValidationError(JTextField field, String errorMessage) {
+        if (field == null) {
+            return;
+        }
+        field.putClientProperty(OUTLINE_PROPERTY, OUTLINE_ERROR);
+        field.putClientProperty(SaveCoordinator.INVALID_FIELD_PROPERTY, Boolean.TRUE);
+        if (errorMessage != null) {
+            field.setToolTipText(errorMessage);
+        }
+    }
+
+    public static void clearFieldValidation(JTextField field) {
+        if (field == null) {
+            return;
+        }
+        field.putClientProperty(OUTLINE_PROPERTY, null);
+        field.putClientProperty(SaveCoordinator.INVALID_FIELD_PROPERTY, Boolean.FALSE);
+        Object defaultTooltip = field.getClientProperty(DEFAULT_TOOLTIP_PROPERTY);
+        field.setToolTipText(defaultTooltip instanceof String str ? str : null);
+    }
+
     public static JTextField createTextField(String tooltip, Supplier<Boolean> readinessChecker, Consumer<String> setter, Runnable onChange) {
         JTextField textField = new JTextField();
         textField.setColumns(10);
@@ -42,13 +74,16 @@ public class WeaponFirePanelUtilities {
         JTextField textField = new JTextField();
         textField.setColumns(10);
         if (tooltip != null) textField.setToolTipText(tooltip);
+        installValidationReset(textField);
         textField.addActionListener(e -> {
             if (readinessChecker.get()) {
                 try {
-                    setter.accept(Double.parseDouble(textField.getText()));
+                    double parsed = Double.parseDouble(textField.getText().trim());
+                    clearFieldValidation(textField);
+                    setter.accept(parsed);
                     onChange.run();
                 } catch (NumberFormatException ex) {
-                    // Ignore invalid input
+                    setFieldValidationError(textField, "Enter a valid number");
                 }
             }
         });
@@ -60,13 +95,16 @@ public class WeaponFirePanelUtilities {
         JTextField textField = new JTextField();
         textField.setColumns(10);
         if (tooltip != null) textField.setToolTipText(tooltip);
+        installValidationReset(textField);
         textField.addActionListener(e -> {
             if (readinessChecker.get()) {
                 try {
-                    setter.accept(Integer.parseInt(textField.getText()));
+                    int parsed = Integer.parseInt(textField.getText().trim());
+                    clearFieldValidation(textField);
+                    setter.accept(parsed);
                     onChange.run();
                 } catch (NumberFormatException ex) {
-                    // Ignore invalid input
+                    setFieldValidationError(textField, "Enter a valid integer");
                 }
             }
         });
@@ -78,6 +116,7 @@ public class WeaponFirePanelUtilities {
     public static void commitOnFocusLoss(JTextField field) {
         field.addFocusListener(new java.awt.event.FocusAdapter() {
             private String initialValue;
+            private boolean committing;
 
             @Override
             public void focusGained(java.awt.event.FocusEvent event) {
@@ -86,8 +125,17 @@ public class WeaponFirePanelUtilities {
 
             @Override
             public void focusLost(java.awt.event.FocusEvent event) {
+                if (committing) {
+                    return;
+                }
                 if (!java.util.Objects.equals(initialValue, field.getText())) {
-                    field.postActionEvent();
+                    committing = true;
+                    try {
+                        field.postActionEvent();
+                        initialValue = field.getText();
+                    } finally {
+                        committing = false;
+                    }
                 }
             }
         });

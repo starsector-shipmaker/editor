@@ -10,19 +10,31 @@ import shipeditor.components.viewer.painters.points.ship.features.InstalledFeatu
 import shipeditor.representation.RepresentationEnums.SizeEnum;
 import shipeditor.representation.weapon.WeaponEnums.WeaponSize;
 import shipeditor.representation.weapon.WeaponEnums.WeaponType;
+import shipeditor.utility.components.ComponentUtilities;
+import shipeditor.utility.themes.Themes;
 import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
+import javax.swing.border.Border;
 import javax.swing.border.EmptyBorder;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Image;
+import java.awt.image.BufferedImage;
+import java.util.Map;
+import java.util.WeakHashMap;
 import shipeditor.utility.graphics.Sprite;
 import shipeditor.components.datafiles.entities.ShipCSVEntry;
 import shipeditor.utility.text.StringConstants;
 
 public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<InstalledFeature> {
+
+    private static final Border SLOT_ID_DEFAULT_BORDER = new EmptyBorder(0, 4, 0, 0);
+    private static final Border SLOT_ID_MISSING_BORDER = new EmptyBorder(0, 1, 0, 0);
+    private static final Border FEATURE_ID_BORDER = new EmptyBorder(0, 0, 0, 3);
+
+    private final Map<BufferedImage, ImageIcon> iconCache = new WeakHashMap<>();
 
     private final JLabel slotSizeIcon;
     private final JLabel slotTypeIcon;
@@ -38,10 +50,10 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
         slotSizeIcon = new JLabel();
 
         slotIDText = new JLabel();
-        slotIDText.setBorder(new EmptyBorder(0, 4, 0, 0));
+        slotIDText.setBorder(SLOT_ID_DEFAULT_BORDER);
 
         spriteIcon = new JLabel();
-        spriteIcon.setBorder(new EmptyBorder(0, 4, 0, 0));
+        spriteIcon.setBorder(SLOT_ID_DEFAULT_BORDER);
 
         JPanel leftContainer = getLeftContainer();
         leftContainer.add(spriteIcon);
@@ -64,33 +76,36 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
             InstalledFeature value, int index,
             boolean isSelected, boolean cellHasFocus) {
         super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+        if (value == null) {
+            return this;
+        }
 
         String slotID = value.getSlotID();
 
         var slotPainter = InstalledFeatureList.getSlotPainter();
-        var slotPoint = slotPainter.getSlotByID(slotID);
+        WeaponSlotPoint slotPoint = slotPainter != null ? slotPainter.getSlotByID(slotID) : null;
 
-        Color foreground = list.getForeground();
+        Color foreground = isSelected ? list.getSelectionForeground() : list.getForeground();
+        Color rowBg = isSelected ? list.getSelectionBackground() : list.getBackground();
 
         CSVEntry dataEntry = value.getDataEntry();
 
         if (dataEntry == null) {
             this.setToolTipText(StringManager.getString("EMPTY_SLOT"));
             featureIDText.setText(StringManager.getString("EMPTY_1"));
-            Color gray = Color.GRAY;
-            slotIDText.setForeground(gray);
-            featureIDText.setForeground(gray);
-            slotTypeIcon.setForeground(gray);
-            slotSizeIcon.setForeground(gray);
+            Color disabled = isSelected ? foreground : Themes.getDisabledTextColor();
+            slotIDText.setForeground(disabled);
+            featureIDText.setForeground(disabled);
             featureTypeIcon.setVisible(false);
             featureSizeIcon.setVisible(false);
             spriteIcon.setIcon(null);
-            
+
             slotIDText.setText(slotID + ":");
             if (slotPoint != null) {
-                populateSlotInfo(value, slotPoint, gray);
-                slotTypeIcon.setForeground(gray);
-                slotSizeIcon.setForeground(gray);
+                populateSlotInfo(value, slotPoint, disabled, rowBg, true);
+            } else {
+                slotTypeIcon.setVisible(false);
+                slotSizeIcon.setVisible(false);
             }
             return this;
         }
@@ -111,20 +126,16 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
             this.setToolTipText(dataEntry.getMultilineTooltip());
         }
 
-        if (isSelected) {
-            foreground = list.getSelectionForeground();
-        }
-
         if (slotPoint != null) {
-            foreground = populateSlotInfo(value, slotPoint, foreground);
+            foreground = populateSlotInfo(value, slotPoint, foreground, rowBg, isSelected);
         } else {
-            Color errorColor = Color.RED;
+            Color errorColor = isSelected ? foreground : Themes.getErrorColor();
             this.setWarningText("[Slot Not Found]", errorColor);
 
             foreground = errorColor;
             setToolTipText(StringManager.getString("INVALIDATED_SLOT_NOT_FOUND"));
 
-            slotIDText.setBorder(new EmptyBorder(0, 1, 0, 0));
+            slotIDText.setBorder(SLOT_ID_MISSING_BORDER);
         }
 
         slotIDText.setForeground(foreground);
@@ -133,22 +144,29 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
         slotIDText.setText(slotID + ":");
 
         featureIDText.setText(dataEntry.toString());
-        featureIDText.setBorder(new EmptyBorder(0, 0, 0, 3));
+        featureIDText.setBorder(FEATURE_ID_BORDER);
 
         WeaponType featureType = value.getWeaponType();
         featureTypeIcon.setText(StringManager.getString("EMPTY_STRING_2") + featureType.getDisplayedName() + "]");
-        featureTypeIcon.setForeground(featureType.getColor());
+        featureTypeIcon.setForeground(isSelected ? foreground : featureType.getUiTextColor(rowBg));
         featureTypeIcon.setVisible(true);
 
         SizeEnum size = value.getSize();
-        String sizeName = size.getDisplayedName();
+        String sizeName = size != null ? size.getDisplayedName() : "?";
         featureSizeIcon.setText(StringManager.getString("EMPTY_STRING_2") + sizeName + "]");
+        featureSizeIcon.setForeground(foreground);
         featureSizeIcon.setVisible(true);
 
-        Sprite sprite = value.getEntrySprite();
+        Sprite sprite = value.getFeaturePainter() != null ? value.getEntrySprite() : null;
         if (sprite != null && sprite.getImage() != null) {
-            Image img = sprite.getImage().getScaledInstance(24, 24, Image.SCALE_SMOOTH);
-            spriteIcon.setIcon(new ImageIcon(img));
+            BufferedImage rawImg = sprite.getImage();
+            ImageIcon cached = iconCache.get(rawImg);
+            if (cached == null) {
+                Image scaled = ComponentUtilities.resizeImageToSquareLimit(rawImg, 24);
+                cached = new ImageIcon(scaled);
+                iconCache.put(rawImg, cached);
+            }
+            spriteIcon.setIcon(cached);
         } else {
             spriteIcon.setIcon(null);
         }
@@ -157,22 +175,22 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
     }
 
     private Color populateSlotInfo(InstalledFeature value, WeaponSlotPoint slotPoint,
-            Color foreground) {
+            Color foreground, Color rowBg, boolean useFixedColor) {
         Color foregroundColor = foreground;
         WeaponType weaponType = slotPoint.getWeaponType();
         slotTypeIcon.setVisible(true);
         slotTypeIcon.setText(StringManager.getString("EMPTY_STRING_2") + weaponType.getDisplayedName() + "]");
-        slotTypeIcon.setForeground(weaponType.getColor());
+        slotTypeIcon.setForeground(useFixedColor ? foreground : weaponType.getUiTextColor(rowBg));
 
-        slotIDText.setBorder(new EmptyBorder(0, 4, 0, 0));
+        slotIDText.setBorder(SLOT_ID_DEFAULT_BORDER);
 
         WeaponSize size = slotPoint.getWeaponSize();
         slotSizeIcon.setVisible(true);
         slotSizeIcon.setText(StringManager.getString("EMPTY_STRING_2") + size.getDisplayedName() + "]");
         slotSizeIcon.setForeground(foreground);
 
-        if (!slotPoint.canFit(value)) {
-            foregroundColor = Color.RED;
+        if (value.getDataEntry() != null && !slotPoint.canFit(value)) {
+            foregroundColor = Themes.getErrorColor();
             setToolTipText(StringManager.getString("INVALIDATED_WEAPON_UNFIT_FOR_SLOT"));
         } else {
             // Read the pre-computed override state from the feature itself.
@@ -180,13 +198,11 @@ public class InstalledFeatureCellRenderer extends BoxPanelCellRenderer<Installed
             if (state != null) {
                 switch (state) {
                     case REMOVED -> {
-                        Color warnColor = Color.ORANGE;
-                        this.setWarningText("[Removed]", warnColor);
+                        this.setWarningText("[Removed]", Themes.getWarningColor());
                         setToolTipText("Overridden: slot install removed");
                     }
                     case OVERRIDDEN -> {
-                        Color warnColor = Color.GREEN;
-                        this.setWarningText("[Overridden]", warnColor);
+                        this.setWarningText("[Overridden]", Themes.getSuccessColor());
                         setToolTipText("Overridden: slot install superseded");
                     }
                     default -> {

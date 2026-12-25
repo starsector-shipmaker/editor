@@ -1,7 +1,6 @@
 package shipeditor.utility.components.dialog;
 
 import shipeditor.utility.text.StringManager;
-import shipeditor.parsing.loading.FileLoading;
 import shipeditor.persistence.database.DatabaseQueryService;
 import shipeditor.persistence.database.IndexedFile;
 import shipeditor.representation.weapon.WeaponSpecFile;
@@ -31,7 +30,8 @@ public class WeaponQAReportDialog extends AbstractQAReportDialog {
 
         for (IndexedFile f : weaponFiles) {
             try {
-                WeaponSpecFile spec = FileLoading.loadWeaponFile(f.getFilePath().toFile());
+                WeaponSpecFile spec = shipeditor.parsing.loading.JsonSpecLoader.loadWeaponFile(
+                        f.getFilePath().toFile(), false);
                 if (spec == null) {
                     continue;
                 }

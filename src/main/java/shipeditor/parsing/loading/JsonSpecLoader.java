@@ -29,10 +29,14 @@ public final class JsonSpecLoader {
     }
 
     public static HullSpecFile loadHullFile(File file) {
+        return loadHullFile(file, true);
+    }
+
+    public static HullSpecFile loadHullFile(File file, boolean showPopups) {
         if (file == null) {
             return null;
         }
-        HullSpecFile hullSpecFile = loadDataFile(file, StringConstants.SHIP_EXTENSION, HullSpecFile.class);
+        HullSpecFile hullSpecFile = loadDataFile(file, StringConstants.SHIP_EXTENSION, HullSpecFile.class, showPopups);
         if (hullSpecFile != null) {
             hullSpecFile.setFilePath(file.toPath());
             GameDataRepository.putSpec(hullSpecFile);
@@ -41,10 +45,14 @@ public final class JsonSpecLoader {
     }
 
     public static WeaponSpecFile loadWeaponFile(File file) {
+        return loadWeaponFile(file, true);
+    }
+
+    public static WeaponSpecFile loadWeaponFile(File file, boolean showPopups) {
         if (file == null) {
             return null;
         }
-        WeaponSpecFile weaponSpecFile = loadDataFile(file, StringConstants.WEAPON_EXTENSION, WeaponSpecFile.class);
+        WeaponSpecFile weaponSpecFile = loadDataFile(file, StringConstants.WEAPON_EXTENSION, WeaponSpecFile.class, showPopups);
         if (weaponSpecFile != null) {
             weaponSpecFile.setWeaponSpecFilePath(file.toPath());
 
@@ -94,6 +102,10 @@ public final class JsonSpecLoader {
     }
 
     public static <T> T loadDataFile(File file, String extension, Class<T> dataClass) {
+        return loadDataFile(file, extension, dataClass, true);
+    }
+
+    public static <T> T loadDataFile(File file, String extension, Class<T> dataClass, boolean showPopups) {
         if (file == null || !file.exists()) {
             log.error(StringManager.getString("DATA_FILE_NOT_EXIST"), file != null ? file.getPath() : "null");
             return null;
@@ -115,7 +127,7 @@ public final class JsonSpecLoader {
         T dataFile = parseCorrectableJSON(file, dataClass);
         if (dataFile == null) {
             log.debug(StringManager.getString("DATA_FILE_PARSE_FAILED"), file.getName());
-            if (SettingsManager.areFileErrorPopupsEnabled()) {
+            if (showPopups && SettingsManager.areFileErrorPopupsEnabled()) {
                 Errors.showFileError(StringManager.getString("DATA_FILE_PARSE_EXCEPTION") + file, new Exception("Failed to parse correctable JSON"));
             }
         }

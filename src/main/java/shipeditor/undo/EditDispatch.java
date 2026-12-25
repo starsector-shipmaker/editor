@@ -54,12 +54,27 @@ import shipeditor.communication.events.viewer.control.ControlEvents.ViewerMouseR
 @SuppressWarnings({"OverlyCoupledClass", "ClassWithTooManyMethods"})
 public final class EditDispatch {
 
+    private static BusEventListener activeFinisher;
+
     private EditDispatch() {
     }
 
     private static void postContinuousEdit(Edit edit) {
         BusEventListener finishListener = new DefaultEditFinisher(edit);
         EditDispatch.postContinuousEdit(edit, finishListener);
+    }
+
+    /**
+     * Finishes and unsubscribes any active continuous edit listener immediately.
+     */
+    public static void finishActiveContinuousEdit() {
+        if (activeFinisher != null) {
+            if (activeFinisher instanceof DefaultEditFinisher finisher) {
+                finisher.edit.setFinished(true);
+            }
+            EventBus.unsubscribe(activeFinisher);
+            activeFinisher = null;
+        }
     }
 
     /**
@@ -72,6 +87,8 @@ public final class EditDispatch {
             edit.setFinished(true);
             previousEdit.add(edit);
         } else {
+            finishActiveContinuousEdit();
+            activeFinisher = finishListener;
             EventBus.subscribe(EditDispatch.class, finishListener);
             UndoOverseer.post(edit);
         }
@@ -494,11 +511,19 @@ public final class EditDispatch {
 
         @Override
         public void handleEvent(BusEvent event) {
-            boolean isMouseReleaseEvent = event instanceof ViewerMouseReleased;
-            boolean editUnfinished = !edit.isFinished();
-            if (isMouseReleaseEvent && editUnfinished) {
+            if (edit.isFinished()) {
+                EventBus.unsubscribe(this);
+                if (activeFinisher == this) {
+                    activeFinisher = null;
+                }
+                return;
+            }
+            if (event instanceof ViewerMouseReleased) {
                 edit.setFinished(true);
                 EventBus.unsubscribe(this);
+                if (activeFinisher == this) {
+                    activeFinisher = null;
+                }
             }
         }
 

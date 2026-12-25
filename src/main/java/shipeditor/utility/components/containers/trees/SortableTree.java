@@ -32,6 +32,7 @@ public abstract class SortableTree extends JTree {
     private transient DefaultMutableTreeNode draggedNode;
     @SuppressWarnings("TransientFieldNotInitialized")
     private final transient DragSourceListener listener = new NodeDragSourceListener();
+    private transient boolean dndInitialized;
 
     SortableTree(DefaultMutableTreeNode root) {
         super(root);
@@ -40,11 +41,26 @@ public abstract class SortableTree extends JTree {
 
     @Override
     public void updateUI() {
-        setCellRenderer(null);
+        TreeCellRenderer existingRenderer = getCellRenderer();
+        boolean hasCustomRenderer = existingRenderer != null
+                && !(existingRenderer instanceof javax.swing.plaf.UIResource);
+        if (!hasCustomRenderer) {
+            setCellRenderer(null);
+        }
         super.updateUI();
-        setCellRenderer(new SortableTreeCellRenderer(this));
-        DragSource.getDefaultDragSource().createDefaultDragGestureRecognizer(
-                this, DnDConstants.ACTION_MOVE, new NodeDragGestureListener());
+        if (hasCustomRenderer) {
+            setCellRenderer(existingRenderer);
+            if (existingRenderer instanceof java.awt.Component comp) {
+                javax.swing.SwingUtilities.updateComponentTreeUI(comp);
+            }
+        } else {
+            setCellRenderer(new SortableTreeCellRenderer(this));
+        }
+        if (!dndInitialized) {
+            dndInitialized = true;
+            DragSource.getDefaultDragSource().createDefaultDragGestureRecognizer(
+                    this, DnDConstants.ACTION_MOVE, new NodeDragGestureListener());
+        }
         if (Objects.isNull(treeDropTarget)) {
             treeDropTarget = new DropTarget(this, new NodeDropTargetListener());
         }

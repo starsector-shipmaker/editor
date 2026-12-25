@@ -11,11 +11,17 @@ import shipeditor.representation.RepresentationEnums.HullSize;
 import shipeditor.utility.Utility;
 import shipeditor.utility.components.ComponentUtilities;
 import shipeditor.utility.text.StringConstants;
+import javax.swing.ImageIcon;
 import javax.swing.JLabel;
+import java.awt.Image;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Log4j2
 @Getter
@@ -187,45 +193,92 @@ public class HullmodCSVEntry implements OrdnancedCSVEntry {
         return getIconLabel(32);
     }
 
-    private JLabel cachedIconLabel;
-    private volatile boolean isIconLoading = false;
+    @Getter(lombok.AccessLevel.NONE)
+    private final Map<Integer, ImageIcon> cachedIconsBySize = new ConcurrentHashMap<>();
+    @Getter(lombok.AccessLevel.NONE)
+    private final AtomicBoolean iconLoading = new AtomicBoolean(false);
+    @Getter(lombok.AccessLevel.NONE)
+    private final List<Runnable> pendingIconCallbacks = new ArrayList<>();
+
+    public ImageIcon getCachedIcon(int maxSize) {
+        return cachedIconsBySize.get(maxSize);
+    }
+
+    public void preloadIconAsync(int maxSize, Runnable onLoaded) {
+        if (cachedIconsBySize.containsKey(maxSize) || spriteLoaded) {
+            if (onLoaded != null && cachedIconsBySize.containsKey(maxSize)) {
+                javax.swing.SwingUtilities.invokeLater(onLoaded);
+            }
+            return;
+        }
+        synchronized (pendingIconCallbacks) {
+            if (onLoaded != null) {
+                pendingIconCallbacks.add(onLoaded);
+            }
+        }
+        if (!iconLoading.compareAndSet(false, true)) {
+            return;
+        }
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                BufferedImage iconImage = getSpriteImage();
+                ImageIcon scaledIcon = null;
+                if (iconImage != null) {
+                    Image resized = ComponentUtilities.resizeImageToSquareLimit(iconImage, maxSize);
+                    scaledIcon = new ImageIcon(resized);
+                }
+                ImageIcon finalIcon = scaledIcon;
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (finalIcon != null) {
+                        cachedIconsBySize.put(maxSize, finalIcon);
+                    }
+                    notifyPendingIconCallbacks();
+                });
+            } catch (Throwable ex) {
+                log.error("Failed to load hullmod icon: {}", this.hullmodID, ex);
+                javax.swing.SwingUtilities.invokeLater(this::notifyPendingIconCallbacks);
+            } finally {
+                iconLoading.set(false);
+            }
+        });
+    }
+
+    private void notifyPendingIconCallbacks() {
+        List<Runnable> callbacks;
+        synchronized (pendingIconCallbacks) {
+            callbacks = new ArrayList<>(pendingIconCallbacks);
+            pendingIconCallbacks.clear();
+        }
+        for (Runnable callback : callbacks) {
+            callback.run();
+        }
+    }
 
     @Override
     public JLabel getIconLabel(int maxSize) {
-        if (cachedIconLabel != null && !isIconLoading) {
-            return cachedIconLabel;
+        ImageIcon existing = cachedIconsBySize.get(maxSize);
+        if (existing != null) {
+            JLabel label = new JLabel(existing);
+            if (getEntryName() != null && !getEntryName().isEmpty()) {
+                label.setToolTipText(getEntryName());
+            }
+            return label;
         }
-        if (cachedIconLabel == null) {
-            cachedIconLabel = new JLabel(StringManager.getString("EMPTY_STRING"));
-        }
-        if (!isIconLoading) {
-            isIconLoading = true;
-            Map<String, String> csvData = this.getRowData();
-            String name = csvData.get("name");
-            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                try {
-                    File imageFile = this.fetchHullmodSpriteFile();
-                    BufferedImage iconImage = FileLoading.loadSpriteAsImage(imageFile);
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        JLabel newLabel = ComponentUtilities.createIconFromImage(iconImage, name, maxSize);
-                        ComponentUtilities.copyLabelAppearance(cachedIconLabel, newLabel);
-                        isIconLoading = false;
-                        shipeditor.communication.EventBus.publish(new shipeditor.communication.events.components.ComponentEvents.WindowRepaintQueued());
-                    });
-                } catch (Exception ex) {
-                    log.error("Failed to load hullmod icon: " + name, ex);
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        cachedIconLabel.setText(StringManager.getString("EMPTY_STRING_1"));
-                        if (name != null && !name.isEmpty()) {
-                            cachedIconLabel.setToolTipText(name);
-                        }
-                        isIconLoading = false;
-                        shipeditor.communication.EventBus.publish(new shipeditor.communication.events.components.ComponentEvents.WindowRepaintQueued());
-                    });
-                }
-            });
-        }
-        return cachedIconLabel;
+        JLabel label = new JLabel(StringManager.getString("EMPTY_STRING"));
+        preloadIconAsync(maxSize, () -> {
+            ImageIcon loaded = cachedIconsBySize.get(maxSize);
+            if (loaded != null) {
+                label.setIcon(loaded);
+                label.setText(null);
+            } else {
+                label.setText(StringManager.getString("EMPTY_STRING_1"));
+            }
+            String name = getEntryName();
+            if (name != null && !name.isEmpty()) {
+                label.setToolTipText(name);
+            }
+        });
+        return label;
     }
 
     private File fetchHullmodSpriteFile() {

@@ -46,12 +46,14 @@ import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Image;
 import java.awt.Insets;
+import java.awt.RenderingHints;
 import java.awt.event.ActionListener;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.nio.file.Path;
 import java.util.Dictionary;
 import java.util.Hashtable;
+import java.util.Map;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -183,34 +185,53 @@ public final class ComponentUtilities {
         target.setBackground(source.getBackground());
     }
 
+    private static final int MAX_COLOR_ICON_CACHE_SIZE = 256;
+
+    private static final Map<Long, ImageIcon> COLOR_ICON_CACHE = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<>(64, 0.75f, true) {
+                @Override
+                protected boolean removeEldestEntry(Map.Entry<Long, ImageIcon> eldest) {
+                    return size() > MAX_COLOR_ICON_CACHE_SIZE;
+                }
+            });
+
     @SuppressWarnings("WeakerAccess")
     public static Image resizeImageToSquareLimit(Image iconImage, int limit) {
+        int safeLimit = Math.max(1, limit);
+        BufferedImage resizedImage = new BufferedImage(safeLimit, safeLimit, BufferedImage.TYPE_INT_ARGB);
+        if (iconImage == null) {
+            return resizedImage;
+        }
         int originalWidth = iconImage.getWidth(null);
         int originalHeight = iconImage.getHeight(null);
-
-        BufferedImage resizedImage = new BufferedImage(limit, limit, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2d = resizedImage.createGraphics();
-
-        if (originalWidth > limit || originalHeight > limit) {
-            double widthRatio = (double) limit / originalWidth;
-            double heightRatio = (double) limit / originalHeight;
-            double ratio = Math.min(widthRatio, heightRatio);
-
-            int newWidth = (int) (originalWidth * ratio);
-            int newHeight = (int) (originalHeight * ratio);
-
-            int xOffset = (limit - newWidth) / 2;
-            int yOffset = (limit - newHeight) / 2;
-
-            g2d.drawImage(iconImage, xOffset, yOffset, newWidth, newHeight, null);
-        } else {
-            int xOffset = (limit - originalWidth) / 2;
-            int yOffset = (limit - originalHeight) / 2;
-
-            g2d.drawImage(iconImage, xOffset, yOffset, originalWidth, originalHeight, null);
+        if (originalWidth <= 0 || originalHeight <= 0) {
+            return resizedImage;
         }
 
-        g2d.dispose();
+        Graphics2D g2d = resizedImage.createGraphics();
+        try {
+            g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            if (originalWidth > safeLimit || originalHeight > safeLimit) {
+                double widthRatio = (double) safeLimit / originalWidth;
+                double heightRatio = (double) safeLimit / originalHeight;
+                double ratio = Math.min(widthRatio, heightRatio);
+
+                int newWidth = Math.max(1, (int) Math.round(originalWidth * ratio));
+                int newHeight = Math.max(1, (int) Math.round(originalHeight * ratio));
+
+                int xOffset = (safeLimit - newWidth) / 2;
+                int yOffset = (safeLimit - newHeight) / 2;
+
+                g2d.drawImage(iconImage, xOffset, yOffset, newWidth, newHeight, null);
+            } else {
+                int xOffset = (safeLimit - originalWidth) / 2;
+                int yOffset = (safeLimit - originalHeight) / 2;
+
+                g2d.drawImage(iconImage, xOffset, yOffset, originalWidth, originalHeight, null);
+            }
+        } finally {
+            g2d.dispose();
+        }
         return resizedImage;
     }
 
@@ -301,11 +322,28 @@ public final class ComponentUtilities {
     }
 
     public static ImageIcon createIconFromColor(Color color, int width, int height) {
-        BufferedImage image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        Color safeColor = color != null ? color : Color.BLACK;
+        int safeWidth = Math.max(1, width);
+        int safeHeight = Math.max(1, height);
+        long cacheKey = (((long) safeColor.getRGB()) << 32)
+                | (((long) (safeWidth & 0xFFFF)) << 16)
+                | (safeHeight & 0xFFFFL);
+        ImageIcon cached = COLOR_ICON_CACHE.get(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        int imageType = safeColor.getAlpha() < 255 ? BufferedImage.TYPE_INT_ARGB : BufferedImage.TYPE_INT_RGB;
+        BufferedImage image = new BufferedImage(safeWidth, safeHeight, imageType);
         Graphics2D graphics = image.createGraphics();
-        graphics.setColor(color);
-        graphics.fillRect (0, 0, width, height);
-        return new ImageIcon(image);
+        try {
+            graphics.setColor(safeColor);
+            graphics.fillRect(0, 0, safeWidth, safeHeight);
+        } finally {
+            graphics.dispose();
+        }
+        ImageIcon created = new ImageIcon(image);
+        COLOR_ICON_CACHE.put(cacheKey, created);
+        return created;
     }
 
     @SuppressWarnings("WeakerAccess")

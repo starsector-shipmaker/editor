@@ -130,13 +130,17 @@ class WeaponOffsetsPanel extends JPanel {
         visualRecoilEditor = new JTextField();
         visualRecoilEditor.setColumns(10);
         visualRecoilEditor.setToolTipText(StringManager.getString("VISUAL_RECOIL_DISTANCE_IN_PIXELS"));
+        WeaponFirePanelUtilities.installValidationReset(visualRecoilEditor);
         visualRecoilEditor.addActionListener(e -> {
             if (readyForInput && cachedLayer != null && cachedLayer.getSpecFile() != null) {
                 try {
-                    cachedLayer.getSpecFile().setVisualRecoil(Double.parseDouble(visualRecoilEditor.getText()));
+                    double parsed = Double.parseDouble(visualRecoilEditor.getText().trim());
+                    WeaponFirePanelUtilities.clearFieldValidation(visualRecoilEditor);
+                    cachedLayer.getSpecFile().setVisualRecoil(parsed);
                     processChange();
                 } catch (NumberFormatException ex) {
-                    javax.swing.JOptionPane.showMessageDialog(this, StringManager.getString("INVALID_VISUAL_RECOIL_VALUE_PLEASE_ENTER_MSG"), "Invalid Input", javax.swing.JOptionPane.ERROR_MESSAGE);
+                    WeaponFirePanelUtilities.setFieldValidationError(visualRecoilEditor,
+                            StringManager.getString("INVALID_VISUAL_RECOIL_VALUE_PLEASE_ENTER_MSG"));
                 }
             }
         });

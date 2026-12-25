@@ -12,6 +12,11 @@ import java.util.Map;
 public class EngineStylesPanel extends AbstractStylesPanel {
 
     @Override
+    protected boolean isHandledStyle(Object style) {
+        return style instanceof EngineStyle;
+    }
+
+    @Override
     protected boolean isDataLoaded() {
         return shipeditor.persistence.SettingsManager.getGameData().getAllEngineStyles() != null;
     }
@@ -52,11 +57,13 @@ public class EngineStylesPanel extends AbstractStylesPanel {
         if (style instanceof EngineStyle checked) {
             JPanel contentContainer = createStyleContentContainer();
 
-            contentContainer.add(createColorRow("ENGINE_COLOR", checked.getEngineColor(),
+            contentContainer.add(createUndoableColorRow(checked, "ENGINE_COLOR",
+                    checked::getEngineColor,
                     checked::setEngineColor,
                     () -> shipeditor.utility.overseers.StaticController.getScheduler().queueEnginesPanelRepaint()));
 
-            contentContainer.add(createColorRow("CONTRAIL_COLOR", checked.getContrailColor(),
+            contentContainer.add(createUndoableColorRow(checked, "CONTRAIL_COLOR",
+                    checked::getContrailColor,
                     checked::setContrailColor,
                     () -> shipeditor.utility.overseers.StaticController.getScheduler().queueEnginesPanelRepaint()));
 

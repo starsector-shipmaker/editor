@@ -4,6 +4,7 @@ import javax.swing.ListModel;
 
 import lombok.Getter;
 import lombok.Setter;
+import lombok.extern.log4j.Log4j2;
 import shipeditor.utility.Errors;
 import shipeditor.utility.themes.Themes;
 
@@ -23,10 +24,10 @@ import java.awt.dnd.*;
 import java.io.IOException;
 import java.util.function.Consumer;
 
+@Log4j2
 @SuppressWarnings("NoopMethodInAbstractClass")
 public abstract class SortableList<E> extends JList<E> implements DragGestureListener, DragSourceListener {
 
-    private static final Color EVEN_BGC = new Color(0xF0_F0_F0);
     private final Rectangle targetLine = new Rectangle();
     private int draggedIndex = -1;
     private int targetIndex = -1;
@@ -80,10 +81,12 @@ public abstract class SortableList<E> extends JList<E> implements DragGestureLis
 
     @SuppressWarnings({"ParameterHidesMemberVariable", "BooleanMethodNameMustStartWithQuestion"})
     protected boolean confirmDrop(int targetIndex, E entry) {
-        if (!this.isEnabled()) return false;
-        DefaultListModel<E> model = (DefaultListModel<E>) getModel();
-        model.add(targetIndex, entry);
-        setSelectedIndex(targetIndex);
+        if (!this.isEnabled() || !(getModel() instanceof DefaultListModel<E> model)) {
+            return false;
+        }
+        int clampedIndex = Math.max(0, Math.min(targetIndex, model.size()));
+        model.add(clampedIndex, entry);
+        setSelectedIndex(clampedIndex);
         return true;
     }
 
@@ -98,22 +101,48 @@ public abstract class SortableList<E> extends JList<E> implements DragGestureLis
 
     @Override
     public void updateUI() {
-        setCellRenderer(null);
+        ListCellRenderer<? super E> existing = getCellRenderer();
+        boolean hasCustomRenderer = existing != null
+                && !(existing instanceof javax.swing.plaf.UIResource)
+                && !(existing instanceof StripedDefaultRenderer);
+        if (!hasCustomRenderer) {
+            setCellRenderer(null);
+        }
         super.updateUI();
+        if (hasCustomRenderer) {
+            setCellRenderer(existing);
+            if (existing instanceof Component comp) {
+                javax.swing.SwingUtilities.updateComponentTreeUI(comp);
+            }
+            return;
+        }
         ListCellRenderer<? super E> renderer = getCellRenderer();
-        setCellRenderer((list, value, index, isSelected, cellHasFocus) -> {
-            Component c = renderer.getListCellRendererComponent(
-                    list, value, index, isSelected, cellHasFocus);
+        setCellRenderer(new StripedDefaultRenderer<>(renderer));
+    }
+
+    private static final class StripedDefaultRenderer<E> implements ListCellRenderer<E> {
+        private final ListCellRenderer<? super E> delegate;
+
+        private StripedDefaultRenderer(ListCellRenderer<? super E> delegate) {
+            this.delegate = delegate;
+        }
+
+        @Override
+        public Component getListCellRendererComponent(JList<? extends E> list, E value, int index,
+                                                      boolean isSelected, boolean cellHasFocus) {
+            Component c = delegate.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
             if (isSelected) {
                 c.setForeground(list.getSelectionForeground());
                 c.setBackground(list.getSelectionBackground());
-            }
-            else {
+            } else {
                 c.setForeground(list.getForeground());
-                c.setBackground(index % 2 == 0 ? EVEN_BGC : list.getBackground());
+                Color listBg = list.getBackground();
+                c.setBackground(index % 2 == 0
+                        ? Themes.getAlternateRowBackgroundColor(listBg)
+                        : listBg);
             }
             return c;
-        });
+        }
     }
 
     @Override
@@ -230,68 +259,86 @@ public abstract class SortableList<E> extends JList<E> implements DragGestureLis
 
         @Override
         public void drop(DropTargetDropEvent dtde) {
-            DefaultListModel<E> model = (DefaultListModel<E>) getModel();
-            if (isDropAcceptable(dtde) && targetIndex >= 0) {
+            boolean accepted = false;
+            boolean success = false;
+            try {
+                if (!(getModel() instanceof DefaultListModel<E> model)
+                        || !isDropAcceptable(dtde)
+                        || targetIndex < 0) {
+                    dtde.rejectDrop();
+                    return;
+                }
                 Transferable transferable = dtde.getTransferable();
-                DataFlavor[] dataFlavors = transferable.getTransferDataFlavors();
+                DataFlavor[] dataFlavors = transferable != null ? transferable.getTransferDataFlavors() : null;
+                if (dataFlavors == null || dataFlavors.length == 0) {
+                    dtde.rejectDrop();
+                    return;
+                }
 
-                String hashCodeContainer = (dataFlavors != null && dataFlavors.length > 1) ? dataFlavors[1].getHumanPresentableName() : "";
+                dtde.acceptDrop(dtde.getDropAction());
+                accepted = true;
+
+                String hashCodeContainer = dataFlavors.length > 1 ? dataFlavors[1].getHumanPresentableName() : "";
                 int hash = SortableList.this.hashCode();
                 String hashCodeText = String.valueOf(hash);
                 boolean fromOutside = !hashCodeContainer.equals(hashCodeText);
 
-                if (fromOutside || draggedIndex == -1 || model.isEmpty()) {
-                    if (checkOutsideDropFailure(dtde, transferable, dataFlavors)) return;
+                if (fromOutside || draggedIndex < 0 || draggedIndex >= model.size() || model.isEmpty()) {
+                    if (handleOutsideDrop(transferable, dataFlavors)) {
+                        sortListModel();
+                        success = true;
+                    }
                 } else {
                     commenceLocalDrop(model);
+                    sortListModel();
+                    success = true;
                 }
-                sortListModel();
-                dtde.dropComplete(true);
-            } else {
-                dtde.dropComplete(false);
+            } catch (RuntimeException ex) {
+                log.error("Failed to conclude drop on SortableList", ex);
+            } finally {
+                if (accepted) {
+                    dtde.dropComplete(success);
+                }
+                targetIndex = -1;
+                draggedIndex = -1;
+                repaint();
             }
-            targetIndex = -1;
-            draggedIndex = -1;
-            repaint();
         }
 
         private void commenceLocalDrop(DefaultListModel<E> model) {
-            E draggedElement = model.get(draggedIndex);
-            if (targetIndex == draggedIndex) {
-                setSelectedIndex(targetIndex);
+            if (draggedIndex < 0 || draggedIndex >= model.size()) {
+                return;
             }
-            else if (targetIndex < draggedIndex) {
+            int insertIndex = Math.max(0, Math.min(targetIndex, model.size()));
+            E draggedElement = model.get(draggedIndex);
+            if (insertIndex == draggedIndex) {
+                setSelectedIndex(insertIndex);
+            }
+            else if (insertIndex < draggedIndex) {
                 model.remove(draggedIndex);
-                model.add(targetIndex, draggedElement);
-                setSelectedIndex(targetIndex);
+                model.add(insertIndex, draggedElement);
+                setSelectedIndex(insertIndex);
             }
             else {
-                model.add(targetIndex, draggedElement);
+                model.add(insertIndex, draggedElement);
                 model.remove(draggedIndex);
-                setSelectedIndex(targetIndex - 1);
+                setSelectedIndex(insertIndex - 1);
             }
         }
 
         @SuppressWarnings("unchecked")
-        private boolean checkOutsideDropFailure(DropTargetDropEvent dtde,
-                                                Transferable transferable,
-                                                DataFlavor[] dataFlavors) {
+        private boolean handleOutsideDrop(Transferable transferable, DataFlavor[] dataFlavors) {
+            if (transferable == null || dataFlavors == null || dataFlavors.length == 0) {
+                return false;
+            }
             E entry;
             try {
                 entry = (E) transferable.getTransferData(dataFlavors[0]);
-            } catch (UnsupportedFlavorException | IOException e) {
-                Errors.printToStream(e);
-                dtde.dropComplete(false);
-                targetIndex = -1;
-                return true;
+            } catch (UnsupportedFlavorException | IOException | ClassCastException e) {
+                log.warn("Rejected invalid outside drop payload on SortableList", e);
+                return false;
             }
-            boolean confirmed = confirmDrop(targetIndex, entry);
-            if (!confirmed) {
-                dtde.dropComplete(false);
-                targetIndex = -1;
-                return true;
-            }
-            return false;
+            return confirmDrop(targetIndex, entry);
         }
 
         private boolean isDragAcceptable(DropTargetDragEvent e) {

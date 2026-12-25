@@ -12,7 +12,7 @@ import shipeditor.parsing.loading.IndexScannerTask.IndexOutcome;
 /** Tracks unsaved documents by their session owner and identity. */
 public final class DocumentChangeManager {
     public enum DocumentType {
-        HULL, SKIN, VARIANT, WEAPON, PROJECTILE, CSV
+        HULL, SKIN, VARIANT, WEAPON, PROJECTILE, CSV, STYLE
     }
 
     public record FailedIndex(Object owner, DocumentType type, Object document, Path path) { }

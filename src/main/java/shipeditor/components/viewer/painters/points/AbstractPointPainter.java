@@ -196,43 +196,42 @@ public abstract class AbstractPointPainter implements OpenGLPainter {
     }
 
     private void initPointListeners() {
-        BusEventListener pointRemovalListener = event -> {
-            if (event instanceof PointRemoveQueued checked && this.isInteractionEnabled()) {
-                this.handlePointRemovalEvent(checked.point(), checked.fromList());
-            }
-        };
-        EventBus.subscribe(this, pointRemovalListener);
-
+        EventBus.subscribe(this, PointRemoveQueued.class, AbstractPointPainter::onPointRemoveQueued);
         BusEventListener pointSelectionListener = createSelectionListener();
         EventBus.subscribe(this, pointSelectionListener);
+        EventBus.subscribe(this, PointDragQueued.class, AbstractPointPainter::onPointDragQueued);
+        EventBus.subscribe(this, PainterOpacityChangeQueued.class, AbstractPointPainter::onPainterOpacityChangeQueued);
+        EventBus.subscribe(this, ViewerMouseReleased.class, AbstractPointPainter::onViewerMouseReleased);
+    }
 
-        BusEventListener pointDragListener = event -> {
-            if (event instanceof PointDragQueued checked) {
-                if (!this.isInteractionEnabled()) return;
-                if (getSelected() == null) return;
-                AffineTransform screenToWorld = checked.screenToWorld();
-                Point2D target = checked.target();
-                Point2D changedPosition = Utility.correctAdjustedCursor(target, screenToWorld);
-                this.dragPointWithMirrorCheck(changedPosition);
-            }
-        };
-        EventBus.subscribe(this, pointDragListener);
-        BusEventListener painterOpacityListener = event -> {
-            if (event instanceof PainterOpacityChangeQueued checked) {
-                Class<? extends AbstractPointPainter> painterClass = checked.painterClass();
-                if (!painterClass.isInstance(this)) return;
-                if (!isParentLayerActive()) return;
-                this.setPaintOpacity(checked.change());
-                EventBus.publish(new ViewerRepaintQueued());
-            }
-        };
-        EventBus.subscribe(this, painterOpacityListener);
-        EventBus.subscribe(this, event -> {
-            if (event instanceof ViewerMouseReleased) {
-                this.isDraggingPoints = false;
-                this.dragMirrorPartners.clear();
-            }
-        });
+    private void onPointRemoveQueued(PointRemoveQueued checked) {
+        if (this.isInteractionEnabled()) {
+            this.handlePointRemovalEvent(checked.point(), checked.fromList());
+        }
+    }
+
+    private void onPointDragQueued(PointDragQueued checked) {
+        if (!this.isInteractionEnabled() || getSelected() == null) {
+            return;
+        }
+        AffineTransform screenToWorld = checked.screenToWorld();
+        Point2D target = checked.target();
+        Point2D changedPosition = Utility.correctAdjustedCursor(target, screenToWorld);
+        this.dragPointWithMirrorCheck(changedPosition);
+    }
+
+    private void onPainterOpacityChangeQueued(PainterOpacityChangeQueued checked) {
+        Class<? extends AbstractPointPainter> painterClass = checked.painterClass();
+        if (!painterClass.isInstance(this) || !isParentLayerActive()) {
+            return;
+        }
+        this.setPaintOpacity(checked.change());
+        EventBus.publish(new ViewerRepaintQueued());
+    }
+
+    private void onViewerMouseReleased(ViewerMouseReleased event) {
+        this.isDraggingPoints = false;
+        this.dragMirrorPartners.clear();
     }
 
     public void dragPointWithMirrorCheck(Point2D changedPosition) {

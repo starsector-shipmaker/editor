@@ -113,7 +113,17 @@ public class SkinEngineOverridesPanel extends AbstractSkinOverridesPanel<SkinEng
         addField(panel, "Override Width:", widthSpinner, labelGbc, fieldGbc, gridRow++);
         addField(panel, "Override Style:", styleBox, labelGbc, fieldGbc, gridRow++);
 
-        addOverrideButtons(panel, gridRow, row.hasOverride, () -> {
+        watchStagedControl(angleSpinner);
+        watchStagedControl(lengthSpinner);
+        watchStagedControl(widthSpinner);
+        watchStagedControl(styleBox);
+
+        java.util.function.BooleanSupplier committer = () -> {
+            if (!commitSpinnerValue(angleSpinner)
+                    || !commitSpinnerValue(lengthSpinner)
+                    || !commitSpinnerValue(widthSpinner)) {
+                return false;
+            }
             EngineDataOverride.EngineDataOverrideBuilder builder = EngineDataOverride.builder();
             builder.index(row.index);
             builder.angle(((Number) angleModel.getValue()).doubleValue());
@@ -124,8 +134,15 @@ public class SkinEngineOverridesPanel extends AbstractSkinOverridesPanel<SkinEng
                 builder.styleID(selectedStyle);
             }
 
+            clearStagedOverride();
             commitOverride(row.index, builder.build());
-        }, () -> commitOverride(row.index, null));
+            return true;
+        };
+        registerStagedCommitter(committer);
+
+        addOverrideButtons(panel, gridRow, row.hasOverride,
+                committer::getAsBoolean,
+                () -> commitOverride(row.index, null));
     }
 
     private void commitOverride(Integer index, EngineDataOverride override) {

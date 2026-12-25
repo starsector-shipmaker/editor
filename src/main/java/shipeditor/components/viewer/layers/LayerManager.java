@@ -30,21 +30,28 @@ import shipeditor.components.viewer.layers.weapon.WeaponLayer;
 import shipeditor.representation.GameDataRepository;
 import shipeditor.representation.DocumentChangeManager;
 import shipeditor.representation.DocumentChangeManager.DocumentType;
+import shipeditor.representation.ship.EngineStyle;
 import shipeditor.representation.ship.HullSpecFile;
+import shipeditor.representation.ship.HullStyle;
 import shipeditor.representation.ship.SkinSpecFile;
+import shipeditor.representation.weapon.ProjectileSpecFile;
 import shipeditor.utility.graphics.Sprite;
 import shipeditor.utility.overseers.StaticController;
 
 import javax.swing.JOptionPane;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.Predicate;
 import shipeditor.communication.events.components.ComponentEvents.LayerTabUpdated;
+import shipeditor.communication.events.components.ComponentEvents.StandaloneDataDirtyChanged;
 import shipeditor.communication.events.files.FileEvents.SpriteOpened;
 import shipeditor.communication.events.files.FileEvents.HullmodDataSet;
 import shipeditor.communication.events.files.FileEvents.WingDataSet;
@@ -67,6 +74,8 @@ public class LayerManager {
 
     private final DocumentChangeManager documentChanges = new DocumentChangeManager();
     private final Map<Path, Path> csvDocuments = new HashMap<>();
+    private final Set<ProjectileSpecFile> trackedProjectiles = Collections.newSetFromMap(new IdentityHashMap<>());
+    private final Set<Object> trackedStyles = Collections.newSetFromMap(new IdentityHashMap<>());
 
     public void recordIndexOutcome(Object document, DocumentType type, Path path,
                                    shipeditor.parsing.loading.IndexScannerTask.IndexOutcome outcome) {
@@ -92,12 +101,78 @@ public class LayerManager {
                 case VARIANT -> shipeditor.utility.text.StringConstants.VARIANT_TYPE;
                 case WEAPON -> shipeditor.utility.text.StringConstants.WEAPON_TYPE;
                 case PROJECTILE -> shipeditor.utility.text.StringConstants.PROJECTILE_TYPE;
-                case CSV -> null;
+                case CSV, STYLE -> null;
             };
             if (type == null) continue;
             var outcome = shipeditor.parsing.loading.IndexScannerTask.indexSavedFile(failed.path(), type);
             documentChanges.recordIndexOutcome(failed.owner(), failed.type(), failed.document(), failed.path(), outcome);
         }
+    }
+
+    public void markStandaloneProjectileUnsaved(ProjectileSpecFile spec) {
+        if (spec == null) return;
+        trackedProjectiles.add(spec);
+        documentChanges.markDirty(spec, DocumentType.PROJECTILE, spec);
+        for (ViewerLayer layer : layers) {
+            if (layer instanceof shipeditor.components.viewer.layers.weapon.ProjectileLayer projLayer
+                    && projLayer.getSpecFile() == spec) {
+                markUnsaved(projLayer, "projectile");
+            }
+        }
+        EventBus.publish(new StandaloneDataDirtyChanged());
+    }
+
+    public void markStandaloneProjectileSaved(ProjectileSpecFile spec) {
+        if (spec == null) return;
+        documentChanges.markSaved(spec, DocumentType.PROJECTILE, spec);
+        for (ViewerLayer layer : layers) {
+            if (layer instanceof shipeditor.components.viewer.layers.weapon.ProjectileLayer projLayer
+                    && projLayer.getSpecFile() == spec) {
+                markSaved(projLayer, "projectile");
+            }
+        }
+        EventBus.publish(new StandaloneDataDirtyChanged());
+    }
+
+    public boolean isStandaloneProjectileDirty(ProjectileSpecFile spec) {
+        return spec != null && documentChanges.isDirty(spec, DocumentType.PROJECTILE, spec);
+    }
+
+    public List<ProjectileSpecFile> getDirtyStandaloneProjectiles() {
+        List<ProjectileSpecFile> result = new ArrayList<>();
+        for (ProjectileSpecFile spec : trackedProjectiles) {
+            if (isStandaloneProjectileDirty(spec)) {
+                result.add(spec);
+            }
+        }
+        return result;
+    }
+
+    public void markStyleUnsaved(Object style) {
+        if (!(style instanceof HullStyle || style instanceof EngineStyle)) return;
+        trackedStyles.add(style);
+        documentChanges.markDirty(style, DocumentType.STYLE, style);
+        EventBus.publish(new StandaloneDataDirtyChanged());
+    }
+
+    public void markStyleSaved(Object style) {
+        if (style == null) return;
+        documentChanges.markSaved(style, DocumentType.STYLE, style);
+        EventBus.publish(new StandaloneDataDirtyChanged());
+    }
+
+    public boolean isStyleDirty(Object style) {
+        return style != null && documentChanges.isDirty(style, DocumentType.STYLE, style);
+    }
+
+    public List<Object> getDirtyStyles() {
+        List<Object> result = new ArrayList<>();
+        for (Object style : trackedStyles) {
+            if (isStyleDirty(style)) {
+                result.add(style);
+            }
+        }
+        return result;
     }
 
     public void markCsvUnsaved(CSVEntry entry) {

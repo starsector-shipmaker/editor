@@ -93,6 +93,10 @@ public class ComponentEvents {
 
     }
 
+    public static record StandaloneDataDirtyChanged() implements ComponentEvent {
+
+    }
+
 
 
     @SuppressWarnings("MarkerInterface")

@@ -211,7 +211,24 @@ public final class ShipPainterInitialization {
 
     private static void initBuiltIns(ShipPainter shipPainter, HullSpecFile hullSpecFile) {
         var runtimeBuiltIns = shipPainter.getBuiltInWeapons();
-        runtimeBuiltIns.clear();
+        if (runtimeBuiltIns != null) {
+            for (InstalledFeature existing : runtimeBuiltIns.values()) {
+                if (existing != null) {
+                    existing.cleanupForRemoval();
+                }
+            }
+            runtimeBuiltIns.clear();
+        }
+
+        var existingModules = shipPainter.getBuiltInModules();
+        if (existingModules != null) {
+            for (InstalledFeature existing : existingModules.values()) {
+                if (existing != null) {
+                    existing.cleanupForRemoval();
+                }
+            }
+            shipPainter.setBuiltInModules(new ListOrderedMap<>());
+        }
 
         var specBuiltIns = hullSpecFile.getBuiltInWeapons();
         if (specBuiltIns != null && !specBuiltIns.isEmpty()) {

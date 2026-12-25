@@ -12,6 +12,11 @@ import java.util.Map;
 public class HullStylesPanel extends AbstractStylesPanel {
 
     @Override
+    protected boolean isHandledStyle(Object style) {
+        return style instanceof HullStyle;
+    }
+
+    @Override
     protected boolean isDataLoaded() {
         return shipeditor.persistence.SettingsManager.getGameData().getAllHullStyles() != null;
     }
@@ -55,11 +60,13 @@ public class HullStylesPanel extends AbstractStylesPanel {
         if (style instanceof HullStyle checked) {
             JPanel contentContainer = createStyleContentContainer();
 
-            contentContainer.add(createColorRow("SHIELD_RING_COLOR", checked.getShieldRingColor(),
+            contentContainer.add(createUndoableColorRow(checked, "SHIELD_RING_COLOR",
+                    checked::getShieldRingColor,
                     checked::setShieldRingColor,
                     () -> shipeditor.utility.overseers.StaticController.getScheduler().queueBuiltInsRepaint()));
 
-            contentContainer.add(createColorRow("SHIELD_INNER_COLOR", checked.getShieldInnerColor(),
+            contentContainer.add(createUndoableColorRow(checked, "SHIELD_INNER_COLOR",
+                    checked::getShieldInnerColor,
                     checked::setShieldInnerColor,
                     () -> shipeditor.utility.overseers.StaticController.getScheduler().queueBuiltInsRepaint()));
 

@@ -14,22 +14,30 @@ import shipeditor.components.viewer.layers.ship.ShipLayer;
 import shipeditor.components.viewer.layers.ship.ShipPainter;
 import shipeditor.components.viewer.layers.ship.data.ActiveShipSpec;
 import shipeditor.components.viewer.layers.ship.data.ShipSkin;
+import shipeditor.parsing.saving.SaveCoordinator;
 import shipeditor.utility.components.ComponentUtilities;
+import shipeditor.utility.components.ToastManager;
 import shipeditor.utility.components.UIConstants;
 import shipeditor.utility.text.StringManager;
 import shipeditor.utility.themes.Themes;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
+import javax.swing.event.ChangeListener;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.GridBagLayout;
+import java.awt.event.ActionListener;
+import java.text.ParseException;
+import java.util.function.BooleanSupplier;
 
 @Log4j2
 @SuppressFBWarnings({"EI_EXPOSE_REP", "EI_EXPOSE_REP2", "MS_EXPOSE_REP"})
 public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> extends JPanel {
+
+    private static final String OUTLINE_PROPERTY = "JComponent.outline";
 
     protected final JComboBox<ShipSkin> skinChooser;
     protected final JLabel statusLabel;
@@ -39,6 +47,10 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
     protected ShipPainter cachedPainter;
     private final EditorInstrument editorMode;
     private boolean isUpdatingSkinChooser;
+    private boolean populatingEditor;
+    private boolean hasStagedOverrideChanges;
+    private BooleanSupplier stagedCommitter;
+    private JButton applyOverrideButton;
 
     protected AbstractSkinOverridesPanel(EditorInstrument editorMode) {
         this.editorMode = editorMode;
@@ -98,6 +110,7 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
         });
 
         this.initEventListening();
+        SaveCoordinator.registerPendingCommitter(this, this::commitPendingEdits);
     }
 
     private JComboBox<ShipSkin> createSkinChooserComboBox() {
@@ -183,6 +196,7 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
     }
 
     private void handleLayerChange(ViewerLayer layer) {
+        clearStagedOverride();
         if (layer instanceof ShipLayer shipLayer) {
             ShipPainter painter = shipLayer.getPainter();
             if (painter != null && !painter.isUninitialized()) {
@@ -205,6 +219,7 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
      */
     protected void refreshEditorForSelection(String noSelectionHint,
                                              java.util.function.BiConsumer<JPanel, Integer> rowPopulator) {
+        clearStagedOverride();
         JPanel innerEditor = (JPanel) editorPanel.getComponent(0);
         innerEditor.removeAll();
 
@@ -215,10 +230,87 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
         }
 
         log.debug("Populating override editor for row {}", selectedRow);
-        rowPopulator.accept(innerEditor, selectedRow);
+        populatingEditor = true;
+        try {
+            rowPopulator.accept(innerEditor, selectedRow);
+        } finally {
+            populatingEditor = false;
+        }
 
         innerEditor.revalidate();
         innerEditor.repaint();
+    }
+
+    protected void registerStagedCommitter(BooleanSupplier committer) {
+        this.stagedCommitter = committer;
+    }
+
+    protected void clearStagedOverride() {
+        this.hasStagedOverrideChanges = false;
+        this.stagedCommitter = null;
+        this.applyOverrideButton = null;
+    }
+
+    protected void watchStagedControl(JComboBox<?> combo) {
+        ActionListener listener = e -> markOverrideStaged();
+        combo.addActionListener(listener);
+    }
+
+    protected void watchStagedControl(JSpinner spinner) {
+        ChangeListener listener = e -> markOverrideStaged();
+        spinner.addChangeListener(listener);
+    }
+
+    protected void markOverrideStaged() {
+        if (populatingEditor) {
+            return;
+        }
+        hasStagedOverrideChanges = true;
+        if (applyOverrideButton != null && applyOverrideButton.isEnabled()) {
+            applyOverrideButton.setText(StringManager.getString("APPLY_OVERRIDE") + " *");
+        }
+    }
+
+    protected static boolean commitSpinnerValue(JSpinner spinner) {
+        if (spinner == null) {
+            return true;
+        }
+        JComponent editor = spinner.getEditor();
+        JTextField editorField = editor instanceof JSpinner.DefaultEditor defaultEditor
+                ? defaultEditor.getTextField()
+                : null;
+        try {
+            spinner.commitEdit();
+            if (editorField != null) {
+                editorField.putClientProperty(OUTLINE_PROPERTY, null);
+                editorField.setToolTipText(null);
+            }
+            return true;
+        } catch (ParseException e) {
+            log.warn("Invalid override spinner value", e);
+            if (editorField != null) {
+                editorField.putClientProperty(OUTLINE_PROPERTY, "error");
+                editorField.setToolTipText("Invalid numeric value");
+            }
+            ToastManager.show("Please correct the highlighted override value before applying or saving.",
+                    ToastManager.ToastLevel.WARNING);
+            return false;
+        }
+    }
+
+    protected boolean commitPendingEdits() {
+        if (!hasStagedOverrideChanges || stagedCommitter == null) {
+            return true;
+        }
+        ShipSkin activeSkin = cachedPainter != null ? cachedPainter.getActiveSkin() : null;
+        if (!isSkinActive(activeSkin)) {
+            return true;
+        }
+        boolean committed = stagedCommitter.getAsBoolean();
+        if (committed) {
+            hasStagedOverrideChanges = false;
+        }
+        return committed;
     }
 
     protected <K, V> void commitOverride(K key, V override,
@@ -331,7 +423,11 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
         JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.TRAILING, 4, 0));
         JButton applyButton = new JButton(StringManager.getString("APPLY_OVERRIDE"),
                 FontIcon.of(BoxiconsRegular.CHECK_CIRCLE, 16, Themes.getIconColor()));
-        applyButton.addActionListener(e -> onApply.run());
+        this.applyOverrideButton = applyButton;
+        applyButton.addActionListener(e -> {
+            clearStagedOverride();
+            onApply.run();
+        });
 
         ShipSkin activeSkin = cachedPainter != null ? cachedPainter.getActiveSkin() : null;
         boolean isSkinActive = isSkinActive(activeSkin);
@@ -344,7 +440,10 @@ public abstract class AbstractSkinOverridesPanel<M extends AbstractTableModel> e
         JButton clearButton = new JButton(StringManager.getString("CLEAR_OVERRIDE"),
                 FontIcon.of(BoxiconsRegular.TRASH, 16, Themes.getIconColor()));
         clearButton.setEnabled(isSkinActive && hasOverride);
-        clearButton.addActionListener(e -> onClear.run());
+        clearButton.addActionListener(e -> {
+            clearStagedOverride();
+            onClear.run();
+        });
 
         buttonPanel.add(clearButton);
         buttonPanel.add(applyButton);

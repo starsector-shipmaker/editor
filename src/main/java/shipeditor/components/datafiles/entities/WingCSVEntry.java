@@ -17,10 +17,16 @@ import shipeditor.utility.Utility;
 import shipeditor.utility.components.ComponentUtilities;
 import shipeditor.utility.graphics.Sprite;
 import shipeditor.utility.text.StringConstants;
+import javax.swing.ImageIcon;
 import javax.swing.JLabel;
+import java.awt.Image;
 import java.io.File;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Log4j2
 @Getter
@@ -36,12 +42,12 @@ public class WingCSVEntry implements OrdnancedCSVEntry {
     private String wingID;
 
     @Setter
-    private String displayedName;
+    private volatile String displayedName;
 
     @Getter
-    private ShipSpecFile wingMemberSpec;
+    private volatile ShipSpecFile wingMemberSpec;
 
-    private Sprite memberSprite;
+    private volatile Sprite memberSprite;
 
     public WingCSVEntry(Map<String, String> row, Path folder, Path tablePath) {
         this.rowData = row;
@@ -204,51 +210,157 @@ public class WingCSVEntry implements OrdnancedCSVEntry {
         return getIconLabel(32);
     }
 
-    private boolean isIconLoaded = false;
-    private boolean isIconLoading = false;
+    @Getter(lombok.AccessLevel.NONE)
+    private final Map<Integer, ImageIcon> cachedIconsBySize = new ConcurrentHashMap<>();
+    private volatile boolean iconLoadAttempted;
+    @Getter(lombok.AccessLevel.NONE)
+    private final AtomicBoolean iconLoading = new AtomicBoolean(false);
+    @Getter(lombok.AccessLevel.NONE)
+    private final List<Runnable> pendingIconCallbacks = new ArrayList<>();
+    @Getter(lombok.AccessLevel.NONE)
+    private final AtomicBoolean nameLoading = new AtomicBoolean(false);
+    @Getter(lombok.AccessLevel.NONE)
+    private final List<Runnable> pendingNameCallbacks = new ArrayList<>();
+
+    public ImageIcon getCachedIcon(int maxSize) {
+        ImageIcon existing = cachedIconsBySize.get(maxSize);
+        if (existing != null) {
+            return existing;
+        }
+        if (iconLoadAttempted && memberSprite != null && memberSprite.getImage() != null) {
+            Image resized = ComponentUtilities.resizeImageToSquareLimit(memberSprite.getImage(), maxSize);
+            ImageIcon created = new ImageIcon(resized);
+            cachedIconsBySize.put(maxSize, created);
+            return created;
+        }
+        return null;
+    }
+
+    public boolean hasAttemptedIconLoad() {
+        return iconLoadAttempted;
+    }
+
+    public void preloadEntryNameAsync(Runnable onLoaded) {
+        if (displayedName != null && !displayedName.isBlank()) {
+            return;
+        }
+        synchronized (pendingNameCallbacks) {
+            if (onLoaded != null) {
+                pendingNameCallbacks.add(onLoaded);
+            }
+        }
+        if (!nameLoading.compareAndSet(false, true)) {
+            return;
+        }
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                getEntryName();
+            } catch (Throwable ex) {
+                log.debug("Failed to preload wing name for {}", this.wingID, ex);
+            } finally {
+                nameLoading.set(false);
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    List<Runnable> callbacks;
+                    synchronized (pendingNameCallbacks) {
+                        callbacks = new ArrayList<>(pendingNameCallbacks);
+                        pendingNameCallbacks.clear();
+                    }
+                    for (Runnable callback : callbacks) {
+                        callback.run();
+                    }
+                });
+            }
+        });
+    }
+
+    public void preloadIconAsync(int maxSize, Runnable onLoaded) {
+        if (cachedIconsBySize.containsKey(maxSize) || iconLoadAttempted) {
+            if (onLoaded != null) {
+                javax.swing.SwingUtilities.invokeLater(onLoaded);
+            }
+            return;
+        }
+        var gameData = SettingsManager.getGameData();
+        if (gameData == null || !gameData.isShipDataLoaded()) {
+            return;
+        }
+        synchronized (pendingIconCallbacks) {
+            if (onLoaded != null) {
+                pendingIconCallbacks.add(onLoaded);
+            }
+        }
+        if (!iconLoading.compareAndSet(false, true)) {
+            return;
+        }
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            try {
+                Sprite sprite = this.getWingMemberSprite();
+                ImageIcon created = null;
+                if (sprite != null && sprite.getImage() != null) {
+                    Image resized = ComponentUtilities.resizeImageToSquareLimit(sprite.getImage(), maxSize);
+                    created = new ImageIcon(resized);
+                }
+                ImageIcon finalIcon = created;
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (finalIcon != null) {
+                        cachedIconsBySize.put(maxSize, finalIcon);
+                    }
+                    iconLoadAttempted = true;
+                    notifyPendingIconCallbacks();
+                });
+            } catch (Throwable ex) {
+                log.error("Failed to load wing icon for: {}", this.wingID, ex);
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    iconLoadAttempted = true;
+                    notifyPendingIconCallbacks();
+                });
+            } finally {
+                iconLoading.set(false);
+            }
+        });
+    }
+
+    private void notifyPendingIconCallbacks() {
+        List<Runnable> callbacks;
+        synchronized (pendingIconCallbacks) {
+            callbacks = new ArrayList<>(pendingIconCallbacks);
+            pendingIconCallbacks.clear();
+        }
+        for (Runnable callback : callbacks) {
+            callback.run();
+        }
+    }
 
     @Override
     public JLabel getIconLabel(int maxSize) {
-        if (isIconLoaded && !isIconLoading) {
-            if (this.memberSprite != null) {
-                String tooltip = Utility.getTooltipForSprite(this.memberSprite);
-                return ComponentUtilities.createIconFromImage(this.memberSprite.getImage(), tooltip, maxSize);
+        ImageIcon existing = getCachedIcon(maxSize);
+        if (existing != null) {
+            String tooltip = this.memberSprite != null ? Utility.getTooltipForSprite(this.memberSprite) : null;
+            JLabel label = new JLabel(existing);
+            if (tooltip != null && !tooltip.isEmpty()) {
+                label.setToolTipText(tooltip);
             }
+            return label;
+        }
+        if (iconLoadAttempted) {
             return new JLabel(StringManager.getString("EMPTY_STRING_1"));
         }
         JLabel label = new JLabel(StringManager.getString("EMPTY_STRING"));
-        if (!isIconLoading) {
-            var gameData = SettingsManager.getGameData();
-            if (gameData == null || !gameData.isShipDataLoaded()) {
-                return label;
-            }
-            isIconLoading = true;
-            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                try {
-                    Sprite sprite = this.getWingMemberSprite();
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        if (sprite != null) {
-                            String tooltip = Utility.getTooltipForSprite(sprite);
-                            JLabel loadedLabel = ComponentUtilities.createIconFromImage(sprite.getImage(), tooltip, maxSize);
-                            ComponentUtilities.copyLabelAppearance(label, loadedLabel);
-                        } else {
-                            label.setText(StringManager.getString("EMPTY_STRING_1"));
-                        }
-                        isIconLoaded = true;
-                        isIconLoading = false;
-                        shipeditor.communication.EventBus.publish(new shipeditor.communication.events.components.ComponentEvents.WindowRepaintQueued());
-                    });
-                } catch (Exception ex) {
-                    log.error("Failed to load wing icon for: " + this.wingID, ex);
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        label.setText(StringManager.getString("EMPTY_STRING_1"));
-                        isIconLoaded = true;
-                        isIconLoading = false;
-                        shipeditor.communication.EventBus.publish(new shipeditor.communication.events.components.ComponentEvents.WindowRepaintQueued());
-                    });
+        preloadIconAsync(maxSize, () -> {
+            ImageIcon loaded = getCachedIcon(maxSize);
+            if (loaded != null) {
+                label.setIcon(loaded);
+                label.setText(null);
+                if (this.memberSprite != null) {
+                    String tooltip = Utility.getTooltipForSprite(this.memberSprite);
+                    if (tooltip != null && !tooltip.isEmpty()) {
+                        label.setToolTipText(tooltip);
+                    }
                 }
-            });
-        }
+            } else {
+                label.setText(StringManager.getString("EMPTY_STRING_1"));
+            }
+        });
         return label;
     }
 

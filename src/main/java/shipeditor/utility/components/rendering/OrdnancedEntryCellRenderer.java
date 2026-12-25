@@ -2,11 +2,13 @@ package shipeditor.utility.components.rendering;
 
 import shipeditor.utility.text.StringManager;
 
-import com.formdev.flatlaf.ui.FlatLineBorder;
+import shipeditor.components.datafiles.entities.HullmodCSVEntry;
 import shipeditor.components.datafiles.entities.OrdnancedCSVEntry;
+import shipeditor.components.datafiles.entities.WingCSVEntry;
 import shipeditor.representation.RepresentationEnums.HullSize;
 import shipeditor.utility.overseers.StaticController;
 
+import javax.swing.ImageIcon;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import java.awt.Color;
@@ -58,6 +60,9 @@ public class OrdnancedEntryCellRenderer extends PanelListCellRenderer<OrdnancedC
     public Component getListCellRendererComponent(JList<? extends OrdnancedCSVEntry> list, OrdnancedCSVEntry value,
                                                   int index, boolean isSelected, boolean cellHasFocus) {
         super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+        if (value == null) {
+            return this;
+        }
 
         Color foreground = list.getForeground();
         if (isSelected) {
@@ -67,16 +72,54 @@ public class OrdnancedEntryCellRenderer extends PanelListCellRenderer<OrdnancedC
         textLabel.setForeground(foreground);
         ordnanceLabel.setForeground(foreground);
 
-        JLabel label = value.getIconLabel();
-        if (label != null) {
-            iconLabel.setIcon(label.getIcon());
-            iconLabel.setText(label.getText());
-        } else {
-            iconLabel.setIcon(null);
-            iconLabel.setText(StringManager.getString("EMPTY_STRING_1"));
-        }
+        Runnable repaintList = () -> {
+            if (list.isDisplayable()) {
+                list.repaint();
+            }
+        };
 
-        textLabel.setText(value.getEntryName());
+        if (value instanceof HullmodCSVEntry hullmod) {
+            ImageIcon cached = hullmod.getCachedIcon(32);
+            if (cached != null) {
+                iconLabel.setIcon(cached);
+                iconLabel.setText(null);
+            } else {
+                iconLabel.setIcon(null);
+                iconLabel.setText(StringManager.getString("EMPTY_STRING"));
+                hullmod.preloadIconAsync(32, repaintList);
+            }
+            textLabel.setText(hullmod.getEntryName());
+        } else if (value instanceof WingCSVEntry wing) {
+            ImageIcon cached = wing.getCachedIcon(32);
+            if (cached != null) {
+                iconLabel.setIcon(cached);
+                iconLabel.setText(null);
+            } else if (wing.hasAttemptedIconLoad()) {
+                iconLabel.setIcon(null);
+                iconLabel.setText(StringManager.getString("EMPTY_STRING_1"));
+            } else {
+                iconLabel.setIcon(null);
+                iconLabel.setText(StringManager.getString("EMPTY_STRING"));
+                wing.preloadIconAsync(32, repaintList);
+            }
+            String cachedName = wing.getDisplayedName();
+            if (cachedName != null && !cachedName.isBlank()) {
+                textLabel.setText(cachedName);
+            } else {
+                textLabel.setText(wing.toString());
+                wing.preloadEntryNameAsync(repaintList);
+            }
+        } else {
+            JLabel label = value.getIconLabel();
+            if (label != null) {
+                iconLabel.setIcon(label.getIcon());
+                iconLabel.setText(label.getText());
+            } else {
+                iconLabel.setIcon(null);
+                iconLabel.setText(StringManager.getString("EMPTY_STRING_1"));
+            }
+            textLabel.setText(value.getEntryName());
+        }
 
         HullSize size = StaticController.getSizeOfActiveLayer();
         if (size != null) {

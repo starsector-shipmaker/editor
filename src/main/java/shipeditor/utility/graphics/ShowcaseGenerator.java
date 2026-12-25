@@ -64,7 +64,8 @@ public class ShowcaseGenerator {
                 continue;
             }
             if (specs.size() >= limit) break;
-            WeaponSpecFile spec = FileLoading.loadWeaponFile(f.getFilePath().toFile());
+            WeaponSpecFile spec = shipeditor.parsing.loading.JsonSpecLoader.loadWeaponFile(
+                    f.getFilePath().toFile(), false);
             if (spec != null) {
                 String name = f.getEntityName() != null ? f.getEntityName() : spec.getId();
                 specs.add(new ShowcaseWeapon(spec, name));
@@ -155,7 +156,8 @@ public class ShowcaseGenerator {
                 continue;
             }
             if (specs.size() >= limit) break;
-            HullSpecFile spec = shipeditor.parsing.loading.JsonSpecLoader.loadHullFile(f.getFilePath().toFile());
+            HullSpecFile spec = shipeditor.parsing.loading.JsonSpecLoader.loadHullFile(
+                    f.getFilePath().toFile(), false);
             if (spec != null) {
                 boolean isFighter = "FIGHTER".equalsIgnoreCase(spec.getHullSize());
                 if ((onlyFighters && isFighter) || (!onlyFighters && !isFighter)) {

@@ -120,7 +120,19 @@ public class SkinSlotOverridesPanel extends AbstractSkinOverridesPanel<SkinSlotO
         addField(panel, "Override Arc:", arcSpinner, labelGbc, fieldGbc, gridRow++);
         addField(panel, "Render Order Mod:", renderOrderSpinner, labelGbc, fieldGbc, gridRow++);
 
-        addOverrideButtons(panel, gridRow, row.hasOverride, () -> {
+        watchStagedControl(typeBox);
+        watchStagedControl(mountBox);
+        watchStagedControl(sizeBox);
+        watchStagedControl(angleSpinner);
+        watchStagedControl(arcSpinner);
+        watchStagedControl(renderOrderSpinner);
+
+        java.util.function.BooleanSupplier committer = () -> {
+            if (!commitSpinnerValue(angleSpinner)
+                    || !commitSpinnerValue(arcSpinner)
+                    || !commitSpinnerValue(renderOrderSpinner)) {
+                return false;
+            }
             WeaponSlotOverride.WeaponSlotOverrideBuilder builder = WeaponSlotOverride.builder();
             builder.slotID(row.slotId);
             WeaponType selType = (WeaponType) typeBox.getSelectedItem();
@@ -137,8 +149,15 @@ public class SkinSlotOverridesPanel extends AbstractSkinOverridesPanel<SkinSlotO
             int rom = ((Number) renderOrderModel.getValue()).intValue();
             if (rom != 0) builder.renderOrderMod(rom);
 
+            clearStagedOverride();
             commitOverride(row.slotId, builder.build());
-        }, () -> commitOverride(row.slotId, null));
+            return true;
+        };
+        registerStagedCommitter(committer);
+
+        addOverrideButtons(panel, gridRow, row.hasOverride,
+                committer::getAsBoolean,
+                () -> commitOverride(row.slotId, null));
     }
 
     private void commitOverride(String slotId, WeaponSlotOverride override) {
@@ -162,8 +181,8 @@ public class SkinSlotOverridesPanel extends AbstractSkinOverridesPanel<SkinSlotO
             this.baseType = slot.getBaseType();
             this.baseMount = slot.getBaseMount();
             this.baseSize = slot.getBaseSize();
-            this.baseAngle = slot.getAngle();
-            this.baseArc = slot.getArc();
+            this.baseAngle = slot.getBaseAngle();
+            this.baseArc = slot.getBaseArc();
             this.hasOverride = (slotOverride != null);
             this.override = slotOverride;
         }

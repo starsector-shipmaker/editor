@@ -1,13 +1,15 @@
 package shipeditor.utility.components.containers;
 
-import javax.swing.Scrollable;
-
 import javax.swing.JPanel;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
 import java.awt.Dimension;
 import java.awt.LayoutManager;
 import java.awt.Rectangle;
 
 public class TextScrollPanel extends JPanel implements Scrollable {
+
+    private static final int DEFAULT_UNIT_INCREMENT = 16;
 
     public TextScrollPanel(LayoutManager layout) {
         super(layout);
@@ -20,12 +22,16 @@ public class TextScrollPanel extends JPanel implements Scrollable {
 
     @Override
     public int getScrollableUnitIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return 0;
+        return DEFAULT_UNIT_INCREMENT;
     }
 
     @Override
     public int getScrollableBlockIncrement(Rectangle visibleRect, int orientation, int direction) {
-        return 0;
+        if (visibleRect == null) {
+            return DEFAULT_UNIT_INCREMENT;
+        }
+        int span = orientation == SwingConstants.VERTICAL ? visibleRect.height : visibleRect.width;
+        return Math.max(DEFAULT_UNIT_INCREMENT, span - DEFAULT_UNIT_INCREMENT);
     }
 
     @Override

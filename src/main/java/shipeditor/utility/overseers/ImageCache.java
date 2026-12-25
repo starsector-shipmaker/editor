@@ -1,10 +1,10 @@
 package shipeditor.utility.overseers;
 
+import shipeditor.utility.components.ToastManager;
 import shipeditor.utility.text.StringManager;
 
 import lombok.extern.log4j.Log4j2;
 import javax.imageio.ImageIO;
-import javax.swing.JOptionPane;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -41,10 +41,9 @@ public final class ImageCache {
         try {
             sprite = ImageIO.read(file);
         } catch (IOException ex) {
-            JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
-                    StringManager.getString("IMAGE_FILE_LOADING_FAILED_MSG") + file,
-                    StringManager.getString("FILE_LOADING_ERROR"),
-                    JOptionPane.ERROR_MESSAGE);
+            log.error("Failed to load sprite: {}", file.getAbsolutePath(), ex);
+            ToastManager.show(StringManager.getString("IMAGE_FILE_LOADING_FAILED_MSG") + file.getName(),
+                    ToastManager.ToastLevel.ERROR);
             throw new UncheckedIOException("Failed to load sprite: " + file.getName(), ex);
         }
         log.trace("Opening sprite: {}.", file.getName());

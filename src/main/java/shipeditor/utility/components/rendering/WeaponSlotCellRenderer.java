@@ -7,6 +7,7 @@ import shipeditor.representation.weapon.WeaponEnums.WeaponMount;
 import shipeditor.representation.weapon.WeaponEnums.WeaponSize;
 import shipeditor.representation.weapon.WeaponEnums.WeaponType;
 import shipeditor.utility.Utility;
+import shipeditor.utility.themes.Themes;
 
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -56,7 +57,6 @@ public class WeaponSlotCellRenderer extends BoxPanelCellRenderer<WeaponSlotPoint
 
         WeaponType weaponType = value.getWeaponType();
         colorIcon.setText(StringManager.getString("EMPTY_STRING_2") + weaponType.getDisplayedName() + "]");
-        colorIcon.setForeground(weaponType.getColor());
 
         WeaponSize size = value.getWeaponSize();
         sizeIcon.setText(StringManager.getString("EMPTY_STRING_2") + size.getDisplayedName() + "]");
@@ -65,12 +65,15 @@ public class WeaponSlotCellRenderer extends BoxPanelCellRenderer<WeaponSlotPoint
         mountIcon.setText(StringManager.getString("EMPTY_STRING_2") + mount.getDisplayName() + "]");
 
         Color foreground = list.getForeground();
+        Color cellBg = list.getBackground();
         if (isSelected) {
             foreground = list.getSelectionForeground();
+            cellBg = list.getSelectionBackground();
         }
 
+        colorIcon.setForeground(isSelected ? foreground : Themes.ensureReadableForeground(weaponType.getColor(), cellBg));
         sizeIcon.setForeground(foreground);
-        mountIcon.setForeground(new Color(170, 170, 170));
+        mountIcon.setForeground(isSelected ? foreground : Themes.getDisabledTextColor());
         slotIDText.setForeground(foreground);
         positionText.setForeground(foreground);
 
@@ -79,7 +82,7 @@ public class WeaponSlotCellRenderer extends BoxPanelCellRenderer<WeaponSlotPoint
         String builtInName = value.getBuiltInWeaponName();
         if (builtInName != null) {
             builtInText.setText(StringManager.getString("EMPTY_STRING_4") + builtInName);
-            builtInText.setForeground(isSelected ? foreground : new Color(90, 200, 255));
+            builtInText.setForeground(isSelected ? foreground : Themes.getAccentTextColor());
             builtInText.setVisible(true);
         } else {
             builtInText.setText("");

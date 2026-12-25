@@ -162,26 +162,64 @@ public class ShipPainter extends LayerPainter {
             var parentLayer = getParentLayer();
             if (parentLayer != null) {
                 var loadedVariants = parentLayer.getLoadedVariants();
+                if (variantId != null) {
+                    ShipVariant displaced = loadedVariants.get(variantId);
+                    if (displaced != null && displaced != activeVariant) {
+                        cleanupVariantInstallables(displaced, false);
+                    }
+                }
                 loadedVariants.put(variantId, activeVariant);
             }
 
         }
     }
 
+    static void cleanupVariantInstallables(ShipVariant variant, boolean includeBuiltIns) {
+        if (variant == null || variant.isEmpty()) {
+            return;
+        }
+        var modules = variant.getFittedModules();
+        if (modules != null) {
+            for (InstalledFeature module : modules.values()) {
+                if (module != null) {
+                    module.cleanupForRemoval();
+                }
+            }
+        }
+        var weapons = variant.getAllFittedWeapons();
+        if (weapons != null) {
+            for (InstalledFeature weapon : weapons.values()) {
+                if (weapon != null && (includeBuiltIns || !weapon.isContainedInBuiltIns())) {
+                    weapon.cleanupForRemoval();
+                }
+            }
+        }
+    }
+
     @Override
     public void cleanupForRemoval() {
-        super.cleanupForRemoval();
-
-        var allInstallables = this.getAllLoadedInstallables();
-        allInstallables.forEach((s, installedFeature) -> {
-            var painter = installedFeature.getFeaturePainter();
-            painter.cleanupForRemoval();
-        });
-
         var parentLayer = getParentLayer();
-        if (parentLayer != null) {
-            var featuresOverseer = parentLayer.getFeaturesOverseer();
-            featuresOverseer.cleanupListeners();
+        try {
+            super.cleanupForRemoval();
+
+            for (InstalledFeature installedFeature : this.getAllLoadedInstallablesSet()) {
+                installedFeature.cleanupForRemoval();
+            }
+
+            if (activeSkin != null && !activeSkin.isBase()) {
+                activeSkin.invalidateBuiltIns();
+            }
+            if (parentLayer != null && parentLayer.getSkins() != null) {
+                for (ShipSkin skin : parentLayer.getSkins()) {
+                    if (skin != null && !skin.isBase()) {
+                        skin.invalidateBuiltIns();
+                    }
+                }
+            }
+        } finally {
+            if (parentLayer != null && parentLayer.getFeaturesOverseer() != null) {
+                parentLayer.getFeaturesOverseer().cleanupListeners();
+            }
         }
     }
 
@@ -493,32 +531,63 @@ public class ShipPainter extends LayerPainter {
         }
     }
 
-    private Map<String, InstalledFeature> getAllLoadedInstallables() {
-        var builtIns = this.getBuiltInsWithSkin(true, true);
-        Map<String, InstalledFeature> allFeatures = new LinkedHashMap<>(builtIns);
+    private Set<InstalledFeature> getAllLoadedInstallablesSet() {
+        Set<InstalledFeature> allFeatures = Collections.newSetFromMap(new IdentityHashMap<>());
 
-        ShipVariant shipVariant = this.getActiveVariant();
-        Collection<ShipVariant> allLoaded = new HashSet<>();
-        allLoaded.add(shipVariant);
-
-        var parentLayer = this.getParentLayer();
-        if (parentLayer != null) {
-            var loadedToLayer = parentLayer.getLoadedVariants();
-            allLoaded.addAll(loadedToLayer.values());
-        }
-
-        allLoaded.forEach(variant -> {
-            if (variant != null && !variant.isEmpty()) {
-                var modules = variant.getFittedModules();
-                if (modules != null) {
-                    allFeatures.putAll(modules);
-                }
-                var allWeapons = variant.getAllFittedWeapons();
-                if (allWeapons != null) {
-                    allFeatures.putAll(allWeapons);
+        if (this.builtInWeapons != null) {
+            for (InstalledFeature feature : this.builtInWeapons.values()) {
+                if (feature != null) {
+                    allFeatures.add(feature);
                 }
             }
-        });
+        }
+        if (this.builtInModules != null) {
+            for (InstalledFeature feature : this.builtInModules.values()) {
+                if (feature != null) {
+                    allFeatures.add(feature);
+                }
+            }
+        }
+        var activeBuiltIns = this.getBuiltInsWithSkin(true, true);
+        if (activeBuiltIns != null) {
+            for (InstalledFeature feature : activeBuiltIns.values()) {
+                if (feature != null) {
+                    allFeatures.add(feature);
+                }
+            }
+        }
+
+        Collection<ShipVariant> allVariants = Collections.newSetFromMap(new IdentityHashMap<>());
+        if (this.activeVariant != null) {
+            allVariants.add(this.activeVariant);
+        }
+
+        var parentLayer = this.getParentLayer();
+        if (parentLayer != null && parentLayer.getLoadedVariants() != null) {
+            allVariants.addAll(parentLayer.getLoadedVariants().values());
+        }
+
+        for (ShipVariant variant : allVariants) {
+            if (variant == null || variant.isEmpty()) {
+                continue;
+            }
+            var modules = variant.getFittedModules();
+            if (modules != null) {
+                for (InstalledFeature feature : modules.values()) {
+                    if (feature != null) {
+                        allFeatures.add(feature);
+                    }
+                }
+            }
+            var allWeapons = variant.getAllFittedWeapons();
+            if (allWeapons != null) {
+                for (InstalledFeature feature : allWeapons.values()) {
+                    if (feature != null) {
+                        allFeatures.add(feature);
+                    }
+                }
+            }
+        }
 
         return allFeatures;
     }

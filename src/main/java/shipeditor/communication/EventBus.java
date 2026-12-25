@@ -4,7 +4,10 @@ import lombok.extern.log4j.Log4j2;
 import shipeditor.communication.events.BusEvent;
 import shipeditor.utility.Errors;
 
+import java.lang.ref.WeakReference;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 /** * This is a very simple implementation of EventBus-type Observer pattern, meant to decouple different parts of the app.
@@ -25,11 +28,16 @@ public final class EventBus {
     // Holds strong references for non-JComponent parents that don't support putClientProperty
     private final java.util.Map<Object, java.util.List<BusEventListener>> fallbackStrongReferences;
 
+    // Tracks JComponent parents weakly so unsubscribe(listener) and reset() can clear client properties
+    private final Set<javax.swing.JComponent> componentParents;
+
+    private final Object registryLock = new Object();
+
     public interface ExceptionHandler {
         void handle(Throwable throwable, BusEventListener listener, BusEvent event);
     }
 
-    private static ExceptionHandler exceptionHandler = (throwable, receiver, event) -> {
+    private static volatile ExceptionHandler exceptionHandler = (throwable, receiver, event) -> {
         log.error("Error in listener {} handling event {}", getListenerName(receiver), event.getClass().getSimpleName(), throwable);
         Errors.printToStream(throwable);
     };
@@ -60,6 +68,7 @@ public final class EventBus {
         this.floatingSubscribers = java.util.Collections.synchronizedSet(java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>()));
         this.lifecycleSubscribers = new java.util.WeakHashMap<>();
         this.fallbackStrongReferences = new java.util.WeakHashMap<>();
+        this.componentParents = java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     }
 
     /**
@@ -68,6 +77,7 @@ public final class EventBus {
      */
     @SuppressWarnings("UnusedReturnValue")
     public static BusEventListener subscribe(BusEventListener listener) {
+        Objects.requireNonNull(listener, "listener must not be null");
         EVENT_BUS.floatingSubscribers.add(listener);
         return listener;
     }
@@ -77,8 +87,10 @@ public final class EventBus {
      * The listener will be kept alive as long as the parent is not garbage collected.
      */
     public static BusEventListener subscribe(Object lifecycleParent, BusEventListener listener) {
-        if (lifecycleParent instanceof javax.swing.JComponent comp) {
-            synchronized (comp) {
+        Objects.requireNonNull(lifecycleParent, "lifecycleParent must not be null");
+        Objects.requireNonNull(listener, "listener must not be null");
+        synchronized (EVENT_BUS.registryLock) {
+            if (lifecycleParent instanceof javax.swing.JComponent comp) {
                 @SuppressWarnings("unchecked")
                 java.util.List<BusEventListener> keptAlive = (java.util.List<BusEventListener>) comp.getClientProperty("EventBus.listeners");
                 if (keptAlive == null) {
@@ -86,17 +98,27 @@ public final class EventBus {
                     comp.putClientProperty("EventBus.listeners", keptAlive);
                 }
                 keptAlive.add(listener);
-            }
-        } else {
-            synchronized (EVENT_BUS.fallbackStrongReferences) {
+                EVENT_BUS.componentParents.add(comp);
+            } else {
                 EVENT_BUS.fallbackStrongReferences.computeIfAbsent(lifecycleParent, k -> new java.util.ArrayList<>()).add(listener);
             }
-        }
-
-        synchronized (EVENT_BUS.lifecycleSubscribers) {
-            EVENT_BUS.lifecycleSubscribers.computeIfAbsent(lifecycleParent, k -> new java.util.concurrent.CopyOnWriteArrayList<>()).add(new WeakListenerWrapper(listener));
+            EVENT_BUS.lifecycleSubscribers.computeIfAbsent(lifecycleParent, k -> new java.util.concurrent.CopyOnWriteArrayList<>())
+                    .add(new WeakListenerWrapper(listener));
         }
         return listener;
+    }
+
+    /**
+     * Subscribes a stateless handler bound to a parent object via a {@link WeakReference}, avoiding
+     * strong reference cycles between listener values and non-JComponent keys in {@link java.util.WeakHashMap}.
+     */
+    public static <P, T extends BusEvent> BusEventListener subscribe(P lifecycleParent,
+                                                                   Class<T> eventType,
+                                                                   BiConsumer<P, T> handler) {
+        Objects.requireNonNull(lifecycleParent, "lifecycleParent must not be null");
+        Objects.requireNonNull(eventType, "eventType must not be null");
+        Objects.requireNonNull(handler, "handler must not be null");
+        return subscribe(lifecycleParent, new StatelessParentListener<>(lifecycleParent, eventType, handler));
     }
 
     /**
@@ -120,15 +142,33 @@ public final class EventBus {
     }
 
     public static void unsubscribe(BusEventListener listener) {
-        EVENT_BUS.floatingSubscribers.remove(listener);
-        synchronized (EVENT_BUS.lifecycleSubscribers) {
-            for (java.util.List<BusEventListener> list : EVENT_BUS.lifecycleSubscribers.values()) {
-                list.removeIf(l -> l == listener || (l instanceof WeakListenerWrapper && ((WeakListenerWrapper) l).get() == listener));
-            }
+        if (listener == null) {
+            return;
         }
-        synchronized (EVENT_BUS.fallbackStrongReferences) {
-            for (java.util.List<BusEventListener> list : EVENT_BUS.fallbackStrongReferences.values()) {
+        EVENT_BUS.floatingSubscribers.remove(listener);
+        synchronized (EVENT_BUS.registryLock) {
+            EVENT_BUS.lifecycleSubscribers.values().removeIf(list -> {
+                list.removeIf(l -> l == listener || (l instanceof WeakListenerWrapper wrapper
+                        && (wrapper.get() == null || wrapper.get() == listener)));
+                return list.isEmpty();
+            });
+            EVENT_BUS.fallbackStrongReferences.values().removeIf(list -> {
                 list.remove(listener);
+                return list.isEmpty();
+            });
+            for (javax.swing.JComponent comp : EVENT_BUS.componentParents) {
+                if (comp == null) {
+                    continue;
+                }
+                @SuppressWarnings("unchecked")
+                java.util.List<BusEventListener> keptAlive =
+                        (java.util.List<BusEventListener>) comp.getClientProperty("EventBus.listeners");
+                if (keptAlive != null) {
+                    keptAlive.remove(listener);
+                    if (keptAlive.isEmpty()) {
+                        comp.putClientProperty("EventBus.listeners", null);
+                    }
+                }
             }
         }
     }
@@ -137,15 +177,15 @@ public final class EventBus {
      * Unsubscribes all listeners bound to the given parent object in O(1) time.
      */
     public static void unsubscribeByParent(Object lifecycleParent) {
-        if (lifecycleParent instanceof javax.swing.JComponent comp) {
-            synchronized (comp) {
+        if (lifecycleParent == null) {
+            return;
+        }
+        synchronized (EVENT_BUS.registryLock) {
+            if (lifecycleParent instanceof javax.swing.JComponent comp) {
                 comp.putClientProperty("EventBus.listeners", null);
+                EVENT_BUS.componentParents.remove(comp);
             }
-        }
-        synchronized (EVENT_BUS.lifecycleSubscribers) {
             EVENT_BUS.lifecycleSubscribers.remove(lifecycleParent);
-        }
-        synchronized (EVENT_BUS.fallbackStrongReferences) {
             EVENT_BUS.fallbackStrongReferences.remove(lifecycleParent);
         }
     }
@@ -168,12 +208,16 @@ public final class EventBus {
         
         try {
             activeListeners.clear();
-            
+
             synchronized (EVENT_BUS.floatingSubscribers) {
                 activeListeners.addAll(EVENT_BUS.floatingSubscribers);
             }
-            
-            synchronized (EVENT_BUS.lifecycleSubscribers) {
+
+            synchronized (EVENT_BUS.registryLock) {
+                EVENT_BUS.lifecycleSubscribers.values().removeIf(list -> {
+                    list.removeIf(l -> l instanceof WeakListenerWrapper wrapper && wrapper.get() == null);
+                    return list.isEmpty();
+                });
                 for (java.util.List<BusEventListener> list : EVENT_BUS.lifecycleSubscribers.values()) {
                     activeListeners.addAll(list);
                 }
@@ -184,8 +228,9 @@ public final class EventBus {
                 try {
                     receiver.handleEvent(event);
                 } catch (Throwable throwable) {
-                    if (exceptionHandler != null) {
-                        exceptionHandler.handle(throwable, receiver, event);
+                    ExceptionHandler handler = exceptionHandler;
+                    if (handler != null) {
+                        handler.handle(throwable, receiver, event);
                     }
                 }
             }
@@ -196,7 +241,10 @@ public final class EventBus {
     }
 
     private static String getListenerName(BusEventListener listener) {
-        Class<? extends BusEventListener> identity = listener.getClass();
+        BusEventListener effective = listener instanceof WeakListenerWrapper wrapper && wrapper.get() != null
+                ? wrapper.get()
+                : listener;
+        Class<? extends BusEventListener> identity = effective.getClass();
         String shortName = identity.getSimpleName();
         String pattern = "/0x.*";
         // Apply the pattern and trim the string.
@@ -204,12 +252,12 @@ public final class EventBus {
     }
 
     private static class WeakListenerWrapper implements BusEventListener {
-        final java.lang.ref.WeakReference<BusEventListener> ref;
-        
+        final WeakReference<BusEventListener> ref;
+
         WeakListenerWrapper(BusEventListener listener) {
-            this.ref = new java.lang.ref.WeakReference<>(listener);
+            this.ref = new WeakReference<>(listener);
         }
-        
+
         @Override
         public void handleEvent(BusEvent event) {
             BusEventListener listener = ref.get();
@@ -217,9 +265,33 @@ public final class EventBus {
                 listener.handleEvent(event);
             }
         }
-        
-        public BusEventListener get() { 
-            return ref.get(); 
+
+        public BusEventListener get() {
+            return ref.get();
+        }
+    }
+
+    private static final class StatelessParentListener<P, T extends BusEvent> implements BusEventListener {
+        private final WeakReference<P> parentRef;
+        private final Class<T> eventType;
+        private final BiConsumer<P, T> handler;
+
+        private StatelessParentListener(P parent, Class<T> eventType, BiConsumer<P, T> handler) {
+            this.parentRef = new WeakReference<>(parent);
+            this.eventType = eventType;
+            this.handler = handler;
+        }
+
+        @Override
+        public void handleEvent(BusEvent event) {
+            P parent = parentRef.get();
+            if (parent == null) {
+                unsubscribe(this);
+                return;
+            }
+            if (eventType.isInstance(event)) {
+                handler.accept(parent, eventType.cast(event));
+            }
         }
     }
 
@@ -227,10 +299,14 @@ public final class EventBus {
         synchronized (EVENT_BUS.floatingSubscribers) {
             EVENT_BUS.floatingSubscribers.clear();
         }
-        synchronized (EVENT_BUS.lifecycleSubscribers) {
+        synchronized (EVENT_BUS.registryLock) {
+            for (javax.swing.JComponent comp : EVENT_BUS.componentParents) {
+                if (comp != null) {
+                    comp.putClientProperty("EventBus.listeners", null);
+                }
+            }
+            EVENT_BUS.componentParents.clear();
             EVENT_BUS.lifecycleSubscribers.clear();
-        }
-        synchronized (EVENT_BUS.fallbackStrongReferences) {
             EVENT_BUS.fallbackStrongReferences.clear();
         }
         TRACE_ENABLED = false;

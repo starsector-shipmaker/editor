@@ -1,0 +1,1875 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Starsector Ship Editor — Complete UI Design Wireframe</title>
+<style>
+  :root, html[data-theme="dark"] {
+    --inspector-bg: #14171d; --inspector-border: #2c3240; --inspector-text: #d7dae0; --inspector-accent: #4c8dff;
+    --bg: #2b2d30; --bg-panel: #2b2d30; --bg-dark: #232528; --bg-darker: #1e1f22; --bg-input: #1e1f22;
+    --bg-list: #232528; --bg-tab: #2b2d30; --bg-tab-selected: #383b40; --bg-hover: #3c3f45; --bg-active: #2e436e;
+    --bg-menu: #2b2d30; --bg-button: #393b40; --bg-button-hover: #464950; --bg-canvas: #1a1c22;
+    --border: #43454a; --border-subtle: #35373c; --border-focus: #4c8dff; --splitter-grip: #5b5d63;
+    --text: #dfe1e5; --text-muted: #8e9299; --text-disabled: #6f737a;
+    --core-pkg: #e06c65; --pinned-pkg: #6ba8ff;
+    --accent: #3574f0; --accent-bright: #5c96ff;
+    --success: #28a745; --warning: #ffc107; --error: #dc3545;
+    --badge-hull: #e67e22; --badge-variant: #3498db; --badge-skin: #9b59b6;
+    --grid-line: rgba(255,255,255,0.06); --grid-major: rgba(255,255,255,0.12);
+    --shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  html[data-theme="light"] {
+    --inspector-bg: #20242c; --inspector-border: #363c48; --inspector-text: #e6e8ec; --inspector-accent: #4c8dff;
+    --bg: #f0f1f3; --bg-panel: #f5f6f8; --bg-dark: #e4e6ea; --bg-darker: #d8dbe0; --bg-input: #ffffff;
+    --bg-list: #ffffff; --bg-tab: #e9ebee; --bg-tab-selected: #ffffff; --bg-hover: #dfe2e8; --bg-active: #cfe0ff;
+    --bg-menu: #ffffff; --bg-button: #ffffff; --bg-button-hover: #eceef2; --bg-canvas: #242833;
+    --border: #c5c9d2; --border-subtle: #dcdfe5; --border-focus: #2968e0; --splitter-grip: #a0a6b3;
+    --text: #1f2329; --text-muted: #5c6370; --text-disabled: #8f96a3;
+    --core-pkg: #b52b27; --pinned-pkg: #1c5ed6;
+    --accent: #2968e0; --accent-bright: #1b56c6;
+    --success: #28853e; --warning: #b87c00; --error: #c93b44;
+    --grid-line: rgba(255,255,255,0.07); --grid-major: rgba(255,255,255,0.14);
+    --shadow: 0 10px 28px rgba(15,23,42,0.25);
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Liberation Sans", sans-serif; font-size: 12px; color: var(--text); background: var(--bg); user-select: none; }
+  button, input, select, textarea { font-family: inherit; font-size: 11.5px; color: var(--text); }
+  input[type="text"], input[type="number"], select, textarea { background: var(--bg-input); border: 1px solid var(--border); border-radius: 3px; padding: 2px 5px; outline: none; user-select: text; }
+  input:focus, select:focus, textarea:focus { border-color: var(--border-focus); }
+  input.outline-error { border-color: var(--error) !important; box-shadow: 0 0 0 1px var(--error); }
+  input.outline-warning { border-color: var(--warning) !important; box-shadow: 0 0 0 1px var(--warning); }
+  input[readonly], input:disabled, select:disabled, button:disabled { opacity: 0.55; cursor: not-allowed; }
+  input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); margin: 0; cursor: pointer; }
+  button { background: var(--bg-button); border: 1px solid var(--border); border-radius: 3px; padding: 3px 8px; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+  button:hover:not(:disabled) { background: var(--bg-button-hover); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  button.primary:hover:not(:disabled) { background: var(--accent-bright); }
+  button.active, button.toggled { background: var(--bg-active); border-color: var(--border-focus); color: var(--text); }
+  svg.ico { width: 14px; height: 14px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+  .muted { color: var(--text-muted); }
+  .disabled-txt { color: var(--text-disabled); }
+  .hidden { display: none !important; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* Inspector bar */
+  #inspector-bar { height: 36px; background: var(--inspector-bg); color: var(--inspector-text); border-bottom: 1px solid var(--inspector-border); display: flex; align-items: center; gap: 6px; padding: 0 8px; overflow-x: auto; white-space: nowrap; font-size: 11px; }
+  .inspector-brand { font-weight: 700; color: #fff; display: flex; align-items: center; gap: 5px; padding-right: 7px; border-right: 1px solid var(--inspector-border); }
+  .inspector-brand .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--inspector-accent); }
+  .inspector-group { display: flex; align-items: center; gap: 3px; padding-right: 7px; border-right: 1px solid var(--inspector-border); }
+  .inspector-group:last-child { border-right: none; }
+  .inspector-label { color: #8c93a3; font-size: 10px; margin-right: 2px; }
+  #inspector-bar button, #inspector-bar select { background: #222630; color: #d7dae0; border: 1px solid #353b4a; border-radius: 3px; padding: 2px 6px; font-size: 10.5px; height: 24px; }
+  #inspector-bar button:hover { background: #2d3342; }
+  #inspector-bar button.active { background: #2a477c; border-color: var(--inspector-accent); color: #fff; }
+
+  /* Class annotations */
+  [data-java-class] { position: relative; }
+  body.annotate [data-java-class]::after { content: attr(data-java-class); position: absolute; top: 2px; right: 2px; z-index: 600; pointer-events: none; background: rgba(16,22,34,0.92); color: #7cc4ff; border: 1px solid #3f6ea6; border-radius: 3px; padding: 1px 4px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 9px; line-height: 1.2; font-weight: 600; white-space: nowrap; }
+  body.annotate #status-bar::after { top: -15px; right: 8px; }
+  body.annotate .dialog-box::after { top: -15px; right: 0; }
+  body.annotate #layers-panel::after { top: 6px; right: 34px; }
+  body.annotate #game-data-panel::after { top: 28px; right: 4px; }
+  body.annotate #instruments-pane::after { top: 34px; right: 4px; }
+
+  /* Primary window */
+  #primary-window { height: calc(100vh - 36px); display: flex; flex-direction: column; background: var(--bg); overflow: hidden; }
+  #menu-bar { height: 24px; background: var(--bg-panel); border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; padding: 0 4px; flex-shrink: 0; z-index: 400; }
+  .menu-root { position: relative; }
+  .menu-btn { background: transparent; border: none; border-radius: 3px; height: 20px; padding: 0 8px; color: var(--text); font-size: 12px; }
+  .menu-btn:hover, .menu-root.open > .menu-btn { background: var(--bg-hover); }
+  .menu-dropdown, .ctx-menu { min-width: 240px; background: var(--bg-menu); border: 1px solid var(--border); border-radius: 4px; padding: 4px 0; box-shadow: var(--shadow); z-index: 950; }
+  .menu-dropdown { display: none; position: absolute; top: 100%; left: 0; }
+  .menu-root.open > .menu-dropdown { display: block; }
+  .ctx-menu { position: fixed; display: none; }
+  .ctx-menu.open { display: block; }
+  .menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 4px 12px 4px 8px; border: none; border-radius: 0; background: transparent; text-align: left; font-size: 11.5px; position: relative; cursor: pointer; color: var(--text); }
+  .menu-item:hover:not(.disabled) { background: var(--bg-active); }
+  .menu-item.disabled { opacity: 0.48; cursor: not-allowed; }
+  .menu-item-left { display: flex; align-items: center; gap: 6px; }
+  .menu-check { width: 14px; text-align: center; font-size: 11px; color: var(--accent-bright); flex-shrink: 0; }
+  .menu-shortcut { color: var(--text-muted); font-size: 10.5px; margin-left: 12px; }
+  .menu-sep { height: 1px; background: var(--border-subtle); margin: 4px 0; }
+  .has-submenu > .submenu { display: none; position: absolute; top: -4px; left: 100%; min-width: 220px; background: var(--bg-menu); border: 1px solid var(--border); border-radius: 4px; padding: 4px 0; box-shadow: var(--shadow); }
+  .has-submenu:hover > .submenu { display: block; }
+
+  /* Toolbar + Layer Tabs */
+  #top-container { flex-shrink: 0; border-bottom: 1px solid var(--border); background: var(--bg-panel); }
+  #main-toolbar { display: flex; align-items: center; gap: 2px; padding: 3px 6px; min-height: 30px; }
+  .tb-btn { width: 26px; height: 24px; padding: 0; background: transparent; border: 1px solid transparent; border-radius: 3px; color: var(--text); }
+  .tb-btn:hover:not(:disabled) { background: var(--bg-hover); border-color: var(--border-subtle); }
+  .tb-btn.toggled { background: var(--bg-active); border-color: var(--accent); color: var(--accent-bright); }
+  .tb-sep { width: 1px; height: 18px; background: var(--border); margin: 0 5px; }
+
+  #layers-panel { height: 32px; background: var(--bg-dark); border-top: 1px solid var(--border); display: flex; align-items: stretch; overflow-x: auto; padding: 0 4px; }
+  .layer-tab { display: flex; align-items: center; gap: 5px; padding: 0 8px 0 10px; min-width: 100px; border: none; border-right: 1px solid var(--border-subtle); border-bottom: 2px solid transparent; border-radius: 0; background: var(--bg-tab); color: var(--text-muted); font-size: 11.5px; cursor: pointer; flex-shrink: 0; }
+  .layer-tab:hover { background: var(--bg-hover); color: var(--text); }
+  .layer-tab.active { background: var(--bg-tab-selected); color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
+  .dirty-badges { display: inline-flex; gap: 2px; }
+  .badge { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; border-radius: 2px; font-size: 9px; font-weight: 800; color: #fff; line-height: 1; }
+  .badge.h, .badge.w, .badge.p { background: var(--badge-hull); }
+  .badge.v { background: var(--badge-variant); }
+  .badge.s { background: var(--badge-skin); }
+  .tab-close { width: 16px; height: 16px; border: none; background: transparent; color: var(--text-muted); padding: 0; border-radius: 3px; font-size: 13px; margin-left: 2px; }
+  .tab-close:hover { background: rgba(220,53,69,0.25); color: var(--error); }
+  .layer-add-btn { width: 26px; border: none; background: transparent; color: var(--text-muted); font-size: 15px; }
+
+  /* Triple Split */
+  #triple-split { flex: 1; display: flex; min-height: 0; overflow: hidden; }
+  .splitter-v { width: 6px; flex-shrink: 0; background: var(--bg-dark); border-left: 1px solid var(--border-subtle); border-right: 1px solid var(--border-subtle); cursor: col-resize; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+  .splitter-h { height: 6px; flex-shrink: 0; background: var(--bg-dark); border-top: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); cursor: row-resize; display: flex; align-items: center; justify-content: center; gap: 4px; }
+  .splitter-v:hover, .splitter-h:hover { background: var(--bg-hover); }
+  .one-touch { width: 6px; height: 12px; border: none; padding: 0; background: transparent; color: var(--splitter-grip); font-size: 8px; line-height: 1; }
+  .splitter-h .one-touch { width: 12px; height: 6px; }
+
+  /* Left Pane: GameDataPanel */
+  #game-data-panel { width: 320px; min-width: 180px; max-width: 600px; display: flex; flex-direction: column; background: var(--bg-panel); overflow: hidden; flex-shrink: 0; }
+  #game-data-panel.collapsed { display: none; }
+  .tab-strip { display: flex; overflow-x: auto; background: var(--bg-tab); border-bottom: 1px solid var(--border); flex-shrink: 0; scrollbar-width: thin; }
+  .tab-strip.card-tabs { height: 32px; }
+  .tab-strip.underline-tabs { height: 26px; background: var(--bg-panel); }
+  .tab-btn { border: none; border-radius: 0; background: transparent; color: var(--text-muted); padding: 0 9px; height: 100%; font-size: 11px; flex-shrink: 0; border-bottom: 2px solid transparent; }
+  .tab-btn:hover { color: var(--text); background: var(--bg-hover); }
+  .tab-strip.card-tabs .tab-btn { border-right: 1px solid var(--border-subtle); font-size: 11.5px; padding: 0 11px; }
+  .tab-strip.card-tabs .tab-btn.active { background: var(--bg-tab-selected); color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+  .tab-strip.underline-tabs .tab-btn.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent-bright); }
+  #data-tab-body { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+  .data-tree-top-check { padding: 3px 6px; border-bottom: 1px solid var(--border-subtle); display: flex; align-items: center; gap: 5px; font-size: 11px; }
+  .data-tree-upper { flex: 0 0 52%; min-height: 100px; display: flex; flex-direction: column; overflow: hidden; }
+  .search-wrap { padding: 4px; border-bottom: 1px solid var(--border-subtle); }
+  .search-wrap input { width: 100%; height: 24px; }
+  .tree-scroll { flex: 1; overflow-y: auto; background: var(--bg-list); padding: 3px 0; }
+  .tree-pkg { display: flex; align-items: center; gap: 4px; padding: 2px 6px; font-weight: 600; cursor: pointer; font-size: 11.5px; }
+  .tree-pkg:hover { background: var(--bg-hover); }
+  .tree-pkg.core { color: var(--core-pkg); }
+  .tree-pkg.pinned { color: var(--pinned-pkg); }
+  .tree-leaf { display: flex; align-items: center; gap: 5px; padding: 2px 8px 2px 20px; cursor: pointer; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tree-leaf:hover { background: var(--bg-hover); }
+  .tree-leaf.selected { background: var(--bg-active); color: var(--text); }
+  .sz-tag { color: var(--text-muted); font-size: 10.5px; }
+  .data-tree-lower { flex: 1; min-height: 100px; display: flex; flex-direction: column; overflow: hidden; }
+  .details-scroll { flex: 1; overflow-y: auto; padding: 6px 8px; }
+  .csv-actions { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; padding: 4px; border-bottom: 1px solid var(--border-subtle); }
+  .path-link { border: 1px solid var(--border-subtle); border-radius: 2px; padding: 2px 4px; cursor: context-menu; font-size: 10.5px; background: var(--bg-dark); }
+  .path-link:hover { border-color: var(--accent); }
+  .style-card { border: 1px solid var(--border); border-radius: 4px; margin: 6px; padding: 6px; background: var(--bg-dark); }
+  .style-card-title { font-weight: 700; padding-bottom: 4px; border-bottom: 1px solid var(--border-subtle); margin-bottom: 4px; cursor: context-menu; }
+  .swatch-row { display: flex; justify-content: space-between; align-items: center; padding: 2px 0; font-size: 11px; }
+  .swatch { width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--border); display: inline-block; cursor: context-menu; vertical-align: middle; }
+  .swatch-wide { width: 42px; height: 14px; }
+  .color-chip { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--border); padding: 1px 5px; border-radius: 2px; background: var(--bg-input); cursor: context-menu; font-size: 10.5px; }
+
+  /* Center Pane: PrimaryViewer */
+  #viewer-area { flex: 1; min-width: 180px; background-color: var(--bg-canvas); background-image: linear-gradient(to right, var(--grid-line) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px), linear-gradient(to right, var(--grid-major) 1px, transparent 1px), linear-gradient(to bottom, var(--grid-major) 1px, transparent 1px); background-size: 20px 20px, 20px 20px, 100px 100px, 100px 100px; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+  #viewer-area.no-grid { background-image: none; }
+  #viewer-svg { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #cursor-guide-h, #cursor-guide-v { position: absolute; background: rgba(120,175,255,0.28); pointer-events: none; display: none; }
+  #cursor-guide-h { left: 0; right: 0; height: 1px; }
+  #cursor-guide-v { top: 0; bottom: 0; width: 1px; }
+  #viewer-area.show-guides:hover #cursor-guide-h, #viewer-area.show-guides:hover #cursor-guide-v { display: block; }
+  #hotkey-hud { position: absolute; right: 10px; bottom: 10px; text-align: right; pointer-events: none; font-size: 11px; line-height: 1.5; font-weight: 600; color: #fff; }
+  #hotkey-hud div { background: rgba(0,0,0,0.28); padding: 0 5px; margin-top: 2px; border-radius: 2px; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000; display: inline-block; }
+  #slot-hover-tip { position: fixed; pointer-events: none; display: none; background: rgba(14,17,24,0.92); border: 1px solid rgba(255,255,255,0.2); border-radius: 3px; padding: 5px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 10.5px; line-height: 1.4; color: #ebebeb; z-index: 700; white-space: nowrap; }
+  #toast-area { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); pointer-events: none; z-index: 300; display: flex; flex-direction: column; gap: 4px; align-items: center; }
+  .toast { background: rgba(30,34,42,0.95); color: #f1f5f9; border: 1px solid var(--accent); border-radius: 4px; padding: 5px 12px; font-size: 11.5px; box-shadow: var(--shadow); }
+  .toast.success { border-color: var(--success); }
+  .toast.warning { border-color: var(--warning); }
+  .viewer-badge-pill { position: absolute; left: 10px; top: 10px; background: rgba(18,22,30,0.78); color: #c8d2e3; border: 1px solid rgba(255,255,255,0.14); border-radius: 3px; padding: 2px 7px; font-size: 10.5px; pointer-events: none; }
+  #marquee-rect { position: absolute; border: 1px solid rgba(51,128,230,0.8); background: rgba(26,102,204,0.15); pointer-events: none; display: none; left: 26%; top: 24%; width: 30%; height: 28%; }
+  #drag-ghost { position: absolute; left: 58%; top: 38%; pointer-events: none; display: none; text-align: center; }
+  #drag-ghost .ghost-label { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 700; text-shadow: -1px -1px 0 #000, 1px 1px 0 #000; }
+
+  /* Right Pane: Instruments */
+  #instruments-pane { width: 365px; min-width: 150px; max-width: 640px; display: flex; flex-direction: column; background: var(--bg-panel); overflow: hidden; flex-shrink: 0; }
+  #instruments-pane.minimized { width: 130px !important; min-width: 70px !important; }
+  #instruments-pane.minimized #instrument-body, #instruments-pane.minimized #instrument-subtabs { display: none; }
+  #instrument-body { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 6px; }
+
+  /* Form / List Primitives */
+  fieldset.group-box { border: 1px solid var(--border); border-radius: 4px; padding: 6px 8px 8px; margin: 0; background: var(--bg-panel); }
+  fieldset.group-box legend { padding: 0 5px; font-weight: 600; font-size: 11px; color: var(--text-muted); }
+  .form-grid { display: grid; grid-template-columns: 122px 1fr; gap: 4px 6px; align-items: center; }
+  .form-grid label { color: var(--text); font-size: 11px; }
+  .form-grid input[type="text"], .form-grid input[type="number"], .form-grid select { width: 100%; height: 22px; }
+  .inline-row { display: flex; align-items: center; gap: 5px; }
+  .between-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .btn-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+  .btn-grid-3 { display: grid; grid-template-columns: repeat(3,1fr); gap: 4px; }
+  .btn-grid-5 { display: grid; grid-template-columns: repeat(5,1fr); gap: 3px; }
+  .list-box { border: 1px solid var(--border); border-radius: 3px; background: var(--bg-list); overflow-y: auto; min-height: 68px; max-height: 190px; }
+  .list-row { padding: 4px 7px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; font-size: 11px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .list-row:last-child { border-bottom: none; }
+  .list-row:hover { background: var(--bg-hover); }
+  .list-row.selected { background: var(--bg-active); }
+  .renderer-two-row { padding: 4px 7px; border-bottom: 1px solid var(--border-subtle); cursor: pointer; font-size: 11px; }
+  .renderer-two-row:hover { background: var(--bg-hover); }
+  .renderer-two-row.selected { background: var(--bg-active); }
+  .renderer-grp { background: var(--bg-dark); font-weight: 600; }
+  .drag-info-banner { display: flex; align-items: flex-start; gap: 5px; padding: 4px 6px; background: var(--bg-dark); border: 1px solid var(--border-subtle); border-radius: 3px; font-size: 10.5px; }
+  .info-banner { background: rgba(53,116,240,0.12); border: 1px solid var(--accent); border-radius: 3px; padding: 4px 7px; font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  .info-banner.warn { background: rgba(224,165,38,0.14); border-color: var(--warning); }
+  .collapsible { border: 1px solid var(--border); border-radius: 3px; background: var(--bg-panel); }
+  .collapsible > summary { padding: 4px 7px; font-weight: 700; font-size: 11px; cursor: pointer; background: var(--bg-hover); border-bottom: 1px solid var(--border-subtle); list-style: none; }
+  .collapsible > summary::before { content: "▶ "; font-size: 9px; }
+  .collapsible[open] > summary::before { content: "▼ "; }
+  .collapsible-body { padding: 6px 8px; }
+  .progress-bar { height: 15px; background: var(--bg-darker); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; position: relative; }
+  .progress-fill { height: 100%; background: var(--accent); }
+  .progress-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 10px; font-weight: 600; color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.7); }
+  .preview-sprite-box { height: 76px; background: var(--bg-canvas); border: 1px solid var(--border); border-radius: 3px; display: flex; align-items: center; justify-content: center; margin-bottom: 6px; }
+  .kv-table, .data-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .kv-table th, .kv-table td, .data-table th, .data-table td { border: 1px solid var(--border-subtle); padding: 3px 5px; text-align: left; }
+  .kv-table th, .data-table th { background: var(--bg-dark); position: sticky; top: 0; font-weight: 600; }
+  .data-table tr:hover td { background: var(--bg-hover); }
+  .data-table tr.selected td { background: var(--bg-active); }
+  .kv-table td input, .kv-table td select { width: 100%; border: none; background: transparent; padding: 0; font-size: 11px; }
+  .op-cell { padding: 2px 5px; border-radius: 2px; border: 1px solid transparent; font-size: 10.5px; }
+  .op-cell.active-size { background: rgb(40,90,150); color: #fff; font-weight: 700; }
+  .code-block { background: var(--bg-darker); border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; white-space: pre-wrap; user-select: text; }
+
+  /* Status Bar */
+  #status-bar { height: 28px; flex-shrink: 0; background: var(--bg-panel); border-top: 1px solid var(--border); padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 11px; position: relative; }
+  .status-left, .status-right { display: flex; align-items: center; gap: 8px; }
+  .status-center { flex: 1; display: flex; align-items: center; justify-content: flex-end; gap: 6px; }
+  .status-sep { width: 1px; height: 16px; background: var(--border); }
+  .coords-btn { height: 20px; padding: 0 7px; background: var(--bg-dark); border: 1px solid var(--border); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; }
+  .coords-popup { display: none; position: absolute; bottom: 29px; left: 108px; background: var(--bg-menu); border: 1px solid var(--border); border-radius: 4px; padding: 4px 0; min-width: 190px; box-shadow: var(--shadow); z-index: 500; }
+  .coords-popup.open { display: block; }
+  .status-spinner { width: 54px; height: 20px; padding: 0 4px; font-size: 11px; }
+  .indeterminate-track { width: 140px; height: 10px; border: 1px solid var(--border); border-radius: 5px; background: var(--bg-darker); overflow: hidden; position: relative; }
+  .indeterminate-bar { position: absolute; top: 0; bottom: 0; width: 45%; background: var(--accent); border-radius: 5px; animation: slideInd 1.3s ease-in-out infinite; }
+  @keyframes slideInd { 0% { left: -45%; } 50% { left: 100%; } 100% { left: -45%; } }
+
+  /* Dialogs */
+  #dialog-backdrop { position: fixed; inset: 36px 0 0 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 800; padding: 14px; }
+  #dialog-backdrop.open { display: flex; }
+  #dialog-backdrop.non-modal { background: transparent; pointer-events: none; align-items: flex-start; justify-content: flex-end; padding: 66px 24px; }
+  .dialog-box { pointer-events: auto; background: var(--bg-panel); border: 1px solid var(--border); border-radius: 6px; box-shadow: var(--shadow); display: flex; flex-direction: column; max-width: 96vw; max-height: calc(100vh - 68px); position: relative; overflow: hidden; }
+  .dialog-titlebar { height: 30px; background: var(--bg-dark); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 10px; font-weight: 700; font-size: 12px; flex-shrink: 0; }
+  .dialog-body { flex: 1; overflow-y: auto; padding: 12px; min-height: 0; }
+  .dialog-footer { border-top: 1px solid var(--border); background: var(--bg-dark); padding: 7px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; }
+  .mod-card { display: flex; align-items: flex-start; gap: 8px; border: 1px solid var(--border); border-radius: 4px; padding: 7px 9px; background: var(--bg-dark); cursor: pointer; margin-bottom: 5px; }
+  .mod-card:hover { background: var(--bg-hover); }
+  .dmod-badge { color: rgb(255,120,80); font-weight: 600; font-size: 10.5px; }
+  .op-badge { color: rgb(130,215,255); font-weight: 700; font-size: 10.5px; }
+  .highlight-pulse { outline: 2px solid var(--accent-bright) !important; outline-offset: -2px; box-shadow: 0 0 0 4px rgba(92,150,255,0.28); }
+</style>
+</head>
+<body>
+
+<!-- ==================== TOP WIREFRAME INSPECTOR BAR ==================== -->
+<div id="inspector-bar">
+  <div class="inspector-brand"><span class="dot"></span><span>UI Design Wireframe &amp; Inspector</span></div>
+  <div class="inspector-group">
+    <span class="inspector-label">Layer:</span>
+    <button data-layer-switch="ship" class="active">Ship</button>
+    <button data-layer-switch="weapon">Weapon</button>
+    <button data-layer-switch="projectile">Projectile</button>
+    <button data-layer-switch="empty">Empty</button>
+  </div>
+  <div class="inspector-group">
+    <button id="theme-dark-btn" class="active">Dark</button>
+    <button id="theme-light-btn">Light</button>
+    <button id="loading-toggle-btn">Loading</button>
+    <button id="annotate-toggle-btn">Classes</button>
+  </div>
+  <div class="inspector-group">
+    <span class="inspector-label">Overlays:</span>
+    <button id="ov-marquee-btn">Marquee</button>
+    <button id="ov-ghost-btn">Drag Ghost</button>
+    <button id="ov-zoomlbl-btn">Zoom Label</button>
+  </div>
+  <div class="inspector-group">
+    <select id="ctx-preview-select" title="Preview any right-click context menu">
+      <option value="">Context Menus (16)...</option>
+      <option value="tabShip">Layer Tab — Ship</option>
+      <option value="tabWeapon">Layer Tab — Weapon</option>
+      <option value="tabProj">Layer Tab — Projectile</option>
+      <option value="tabEmpty">Layer Tab — Empty Bar</option>
+      <option value="slotWeapon">WeaponSlotContextMenu — Weapon</option>
+      <option value="slotModule">WeaponSlotContextMenu — Module</option>
+      <option value="treePkg">DataTree — Package</option>
+      <option value="treeHull">DataTree — Hull Entry</option>
+      <option value="treeWeapon">DataTree — Weapon Entry</option>
+      <option value="treeWing">DataTree — Wing Entry</option>
+      <option value="treeHullmod">DataTree — Hullmod Entry</option>
+      <option value="varWpn">VariantWeapons — Fitted</option>
+      <option value="varGrp">VariantWeapons — Group</option>
+      <option value="pathMenu">File Path Label Menu</option>
+      <option value="colorMenu">Color Swatch Menu</option>
+      <option value="offsetRow">Weapon Offset Row Menu</option>
+    </select>
+  </div>
+  <div class="inspector-group">
+    <select id="dialog-gallery-select" title="Open any application dialog wireframe">
+      <option value="">Dialogs (17)...</option>
+      <option value="firstTime">1. FirstTimeSetupDialog</option>
+      <option value="modSelect">2. ModSelectionDialog</option>
+      <option value="prefs">3. PreferencesDialog (General/Theme/About)</option>
+      <option value="filters">4. FilterDialogs (Ship / Weapon)</option>
+      <option value="export">5. ExportDialog (Snapshot/Print/Showcase)</option>
+      <option value="pickWeapon">6. PickWeaponDialog</option>
+      <option value="pickHullmod">7. PickHullmodDialog</option>
+      <option value="slotDefaults">8. SlotCreationDialog (SlotCreationPane)</option>
+      <option value="pointChange">9. PointChangeDialog</option>
+      <option value="weaponGroups">10. WeaponGroupTableDialog</option>
+      <option value="unsavedLayer">11. DialogHelper — Unsaved Changes</option>
+      <option value="confirmSave">12. DialogHelper — Confirm Save</option>
+      <option value="dataProblems">13. DataProblemsDialog</option>
+      <option value="qaWeapon">14. WeaponQAReportDialog</option>
+      <option value="qaHull">15. HullQAReportDialog</option>
+      <option value="help">16. HelpMainPanel (Articles)</option>
+      <option value="logs">17. LogsPanel</option>
+    </select>
+  </div>
+  <div class="inspector-group">
+    <button id="class-index-btn">UI Class Index</button>
+  </div>
+</div>
+
+<!-- ==================== PRIMARY WINDOW ==================== -->
+<div id="primary-window" data-java-class="shipeditor.PrimaryWindow">
+  <!-- MENU BAR -->
+  <nav id="menu-bar" data-java-class="shipeditor.menubar.PrimaryMenuBar">
+    <div class="menu-root" data-menu="file"><button class="menu-btn"><u>F</u>ile</button><div class="menu-dropdown">
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Open into Active Layer</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-toast="Open Sprite onto Active Layer"><span class="menu-item-left"><span class="menu-check"></span>Open Sprite onto Active Layer</span></div>
+        <div class="menu-item" data-toast="Open Hull (.ship)"><span class="menu-item-left"><span class="menu-check"></span>Open Hull (.ship)</span></div>
+        <div class="menu-item" data-toast="Open Skin (.skin)"><span class="menu-item-left"><span class="menu-check"></span>Open Skin (.skin)</span></div>
+        <div class="menu-item" data-toast="Open Weapon (.wpn)"><span class="menu-item-left"><span class="menu-check"></span>Open Weapon (.wpn)</span></div>
+        <div class="menu-item" data-toast="Open Projectile (.proj)"><span class="menu-item-left"><span class="menu-check"></span>Open Projectile (.proj)</span></div>
+      </div></div>
+      <div class="menu-item" data-toast="New Ship Layer from File (.ship)"><span class="menu-item-left"><span class="menu-check"></span>New Ship Layer from File (.ship)...</span></div>
+      <div class="menu-item" data-toast="New Ship Layer from Sprite"><span class="menu-item-left"><span class="menu-check"></span>New Ship Layer from Sprite...</span></div>
+      <div class="menu-item" data-toast="Load Variant..."><span class="menu-item-left"><span class="menu-check"></span>Load Variant...</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-open-dialog="confirmSave"><span class="menu-item-left"><span class="menu-check"></span>Save Active Layer</span><span class="menu-shortcut">Ctrl+S</span></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Save Specific...</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-toast="Saved active hull (.ship)"><span class="menu-item-left"><span class="menu-check"></span>Save Active Hull (.ship)</span></div>
+        <div class="menu-item" data-toast="Saved active variant (.variant)"><span class="menu-item-left"><span class="menu-check"></span>Save Active Variant (.variant)</span></div>
+        <div class="menu-item" data-toast="Saved variant copy"><span class="menu-item-left"><span class="menu-check"></span>Save Variant As Copy...</span></div>
+      </div></div>
+      <div class="menu-item" data-open-dialog="confirmSave"><span class="menu-item-left"><span class="menu-check"></span>Save All Layers</span><span class="menu-shortcut">Ctrl+Shift+S</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-open-dialog="export"><span class="menu-item-left"><span class="menu-check"></span>Export...</span><span class="menu-shortcut">Ctrl+Shift+E</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-open-dialog="prefs"><span class="menu-item-left"><span class="menu-check"></span>Preferences...</span><span class="menu-shortcut">Ctrl+,</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-toast="Clear Data &amp; Reinitialize prompt"><span class="menu-item-left"><span class="menu-check"></span>Clear Data &amp; Reinitialize...</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-open-dialog="unsavedLayer"><span class="menu-item-left"><span class="menu-check"></span>Exit</span><span class="menu-shortcut">Alt+F4</span></div>
+    </div></div>
+
+    <div class="menu-root" data-menu="edit"><button class="menu-btn"><u>E</u>dit</button><div class="menu-dropdown">
+      <div class="menu-item" data-toast="Undo last edit"><span class="menu-item-left"><span class="menu-check"></span>Undo</span><span class="menu-shortcut">Ctrl+Z</span></div>
+      <div class="menu-item" data-toast="Redo last edit"><span class="menu-item-left"><span class="menu-check"></span>Redo</span><span class="menu-shortcut">Ctrl+Y</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Point Selection Mode</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-radio="selMode" data-val="STRICT"><span class="menu-item-left"><span class="menu-check"></span>Select Clicked Point (STRICT)</span></div>
+        <div class="menu-item" data-radio="selMode" data-val="CLOSEST"><span class="menu-item-left"><span class="menu-check">●</span>Select Closest Point (CLOSEST)</span></div>
+      </div></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Snapping &amp; Rounding</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-check="selHold"><span class="menu-item-left"><span class="menu-check">✓</span>Enable Selection Holding</span></div>
+        <div class="menu-item" data-check="cursorSnap"><span class="menu-item-left"><span class="menu-check">✓</span>Enable Cursor Snapping</span></div>
+        <div class="menu-item" data-check="rotRound"><span class="menu-item-left"><span class="menu-check">✓</span>Enable Rotation Rounding</span></div>
+      </div></div>
+    </div></div>
+
+    <div class="menu-root" data-menu="view"><button class="menu-btn"><u>V</u>iew</button><div class="menu-dropdown">
+      <div class="menu-item" data-action="resetView"><span class="menu-item-left"><span class="menu-check"></span>Reset View Center</span><span class="menu-shortcut">Ctrl+0</span></div>
+      <div class="menu-item" data-toast="Cycled weapon animation frame"><span class="menu-item-left"><span class="menu-check"></span>Cycle Weapon Frame</span><span class="menu-shortcut">F6</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-check="viewRotate"><span class="menu-item-left"><span class="menu-check">✓</span>Enable View Rotation</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Background Settings</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-toast="Opened background color chooser"><span class="menu-item-left"><span class="menu-check"></span>Change Background Color...</span></div>
+        <div class="menu-item" data-check="bgGrid"><span class="menu-item-left"><span class="menu-check">✓</span>Show Background Grid Image</span></div>
+      </div></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>Toggle Guides</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-check="cursorGuides"><span class="menu-item-left"><span class="menu-check">✓</span>Show Cursor Guides</span></div>
+        <div class="menu-item" data-check="spriteBounds"><span class="menu-item-left"><span class="menu-check">✓</span>Show Sprite Bounds</span></div>
+        <div class="menu-item" data-check="spriteCenter"><span class="menu-item-left"><span class="menu-check">✓</span>Show Sprite Center Marker</span></div>
+      </div></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-check="hideNonBuiltIn"><span class="menu-item-left"><span class="menu-check"></span>Hide Non-Built-In Weapons</span></div>
+    </div></div>
+
+    <div class="menu-root" data-menu="layer"><button class="menu-btn"><u>L</u>ayer</button><div class="menu-dropdown">
+      <div class="menu-item" data-action="newShipLayer"><span class="menu-item-left"><span class="menu-check"></span>New Ship Layer</span><span class="menu-shortcut">Ctrl+N</span></div>
+      <div class="menu-item" data-action="newWeaponLayer"><span class="menu-item-left"><span class="menu-check"></span>New Weapon Layer</span><span class="menu-shortcut">Ctrl+Shift+N</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" id="menu-remove-layer" data-action="removeActiveLayer"><span class="menu-item-left"><span class="menu-check"></span>Remove Active Layer</span><span class="menu-shortcut">Ctrl+Delete</span></div>
+    </div></div>
+
+    <div class="menu-root" data-menu="data"><button class="menu-btn"><u>D</u>ata</button><div class="menu-dropdown">
+      <div class="menu-item data-loading-lock" data-toast="Reloading game data..."><span class="menu-item-left"><span class="menu-check"></span>Reload Game Data</span><span class="menu-shortcut">F5</span></div>
+      <div class="menu-item data-loading-lock" data-toast="Re-indexing mod folders..."><span class="menu-item-left"><span class="menu-check"></span>Re-Index Mod Folders &amp; Reload</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item data-loading-lock" data-open-dialog="modSelect"><span class="menu-item-left"><span class="menu-check"></span>Select Mods to Load...</span></div>
+      <div class="menu-item" data-open-dialog="filters"><span class="menu-item-left"><span class="menu-check"></span>Data Filters...</span></div>
+      <div class="menu-sep"></div>
+      <div class="menu-item" data-toast="JSON repair file chooser opened"><span class="menu-item-left"><span class="menu-check"></span>Repair Malformed JSON...</span></div>
+      <div class="menu-item has-submenu"><span class="menu-item-left"><span class="menu-check"></span>QA Reports</span><span>▸</span><div class="submenu">
+        <div class="menu-item" data-open-dialog="qaWeapon"><span class="menu-item-left"><span class="menu-check"></span>Weapon Offset QA Report</span></div>
+        <div class="menu-item" data-open-dialog="qaHull"><span class="menu-item-left"><span class="menu-check"></span>Hull QA Report</span></div>
+      </div></div>
+    </div></div>
+
+    <div class="menu-root" data-menu="help"><button class="menu-btn">Help</button><div class="menu-dropdown">
+      <div class="menu-item" data-open-dialog="help"><span class="menu-item-left"><span class="menu-check"></span>Help</span><span class="menu-shortcut">F1</span></div>
+      <div class="menu-item" data-open-dialog="logs"><span class="menu-item-left"><span class="menu-check"></span>Logs</span></div>
+      <div class="menu-item" data-open-dialog="dataProblems"><span class="menu-item-left"><span class="menu-check"></span>Data Problems...</span></div>
+    </div></div>
+  </nav>
+
+  <!-- TOP CONTAINER -->
+  <div id="top-container" data-java-class="shipeditor.components.WindowContentPanes">
+    <div id="main-toolbar" data-java-class="shipeditor.menubar.MainToolBar">
+      <button class="tb-btn" title="Save Active Layer (Ctrl+S)" data-open-dialog="confirmSave"><svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg></button>
+      <button class="tb-btn" title="Undo (Ctrl+Z)" data-toast="Undo last edit"><svg class="ico" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg></button>
+      <button class="tb-btn" title="Redo (Ctrl+Y)" data-toast="Redo last edit"><svg class="ico" viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg></button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" title="Create New Ship Layer (Ctrl+N)" data-action="newShipLayer"><svg class="ico" viewBox="0 0 24 24"><path d="M12 2c3 3 5 7 5 11l-5 4-5-4c0-4 2-8 5-11z"/><path d="M7 13l-3 4 4-1"/><path d="M17 13l3 4-4-1"/><path d="M12 17v5"/></svg></button>
+      <button class="tb-btn" title="Create New Weapon Layer (Ctrl+Shift+N)" data-action="newWeaponLayer"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><line x1="12" y1="2" x2="12" y2="6"/><line x1="12" y1="18" x2="12" y2="22"/><line x1="2" y1="12" x2="6" y2="12"/><line x1="18" y1="12" x2="22" y2="12"/></svg></button>
+      <button class="tb-btn" id="tb-remove-layer" title="Remove Active Layer (Ctrl+Delete)" data-action="removeActiveLayer"><svg class="ico" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/></svg></button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn toggled" id="tb-snap-btn" title="Toggle Cursor Snapping"><svg class="ico" viewBox="0 0 24 24"><path d="M6 3v7a6 6 0 0 0 12 0V3"/><line x1="4" y1="3" x2="8" y2="3"/><line x1="16" y1="3" x2="20" y2="3"/><line x1="6" y1="8" x2="9" y2="8"/><line x1="15" y1="8" x2="18" y2="8"/></svg></button>
+      <button class="tb-btn" title="Reset View Center (Ctrl+0)" data-action="resetView"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg></button>
+      <div class="tb-sep"></div>
+      <button class="tb-btn" title="Reload Game Data (F5)" data-toast="Reloading game data..."><svg class="ico" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><polyline points="21 3 21 8 16 8"/></svg></button>
+      <button class="tb-btn" title="Data Filters" data-open-dialog="filters"><svg class="ico" viewBox="0 0 24 24"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg></button>
+      <button class="tb-btn" title="Preferences (Ctrl+,)" data-open-dialog="prefs"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
+    </div>
+    <div id="layers-panel" data-java-class="shipeditor.components.layering.ViewerLayersPanel" title="Right-click tabs or empty area for TabContextListener menus"></div>
+  </div>
+
+  <!-- TRIPLE SPLIT -->
+  <div id="triple-split" data-java-class="shipeditor.components.TripleSplitContainer">
+    <aside id="game-data-panel" data-java-class="shipeditor.components.datafiles.GameDataPanel">
+      <div class="tab-strip underline-tabs" id="data-tabs-strip">
+        <button class="tab-btn active" data-datatab="hulls">Hulls</button>
+        <button class="tab-btn" data-datatab="weapons">Weapons</button>
+        <button class="tab-btn" data-datatab="projectiles">Projectiles</button>
+        <button class="tab-btn" data-datatab="wings">Wings</button>
+        <button class="tab-btn" data-datatab="hullmods">Hullmods</button>
+        <button class="tab-btn" data-datatab="systems">Shipsystems</button>
+        <button class="tab-btn" data-datatab="hullStyles">Hull styles</button>
+        <button class="tab-btn" data-datatab="engineStyles">Engine styles</button>
+      </div>
+      <div id="data-tab-body" data-java-class="shipeditor.components.datafiles.trees.DataTreePanel"></div>
+    </aside>
+
+    <div class="splitter-v" id="left-splitter"><button class="one-touch" id="collapse-left-btn">◂</button><button class="one-touch" id="expand-left-btn">▸</button></div>
+
+    <!-- CENTER: FULL-HEIGHT PRIMARY VIEWER (no bottom console split) -->
+    <main id="viewer-area" class="show-guides" data-java-class="shipeditor.components.viewer.PrimaryViewer">
+      <div id="cursor-guide-h"></div>
+      <div id="cursor-guide-v"></div>
+      <div class="viewer-badge-pill" id="viewer-mode-pill">Mode: LAYER · Onslaught (XIV)*</div>
+      <div id="marquee-rect" data-java-class="shipeditor.components.viewer.control.ViewerMarqueeSelector"></div>
+      <div id="drag-ghost" data-java-class="shipeditor.components.viewer.painters.DraggedObjectsPainter">
+        <svg width="46" height="46" viewBox="-25 -25 50 50" style="opacity:0.5"><rect x="-12" y="-6" width="24" height="20" fill="#4f5d75" stroke="#8ecae6"/><rect x="-6" y="-22" width="4" height="18" fill="#cbd5e1"/><rect x="2" y="-22" width="4" height="18" fill="#cbd5e1"/></svg>
+        <div class="ghost-label" style="color:#00FF00">Can install</div>
+      </div>
+      <svg id="viewer-svg" viewBox="-260 -260 520 520" xmlns="http://www.w3.org/2000/svg"></svg>
+      <div id="hotkey-hud" data-java-class="shipeditor.components.viewer.painters.HotkeyHelpPainter"></div>
+      <div id="toast-area" data-java-class="shipeditor.utility.components.ToastManager"></div>
+    </main>
+
+    <div class="splitter-v" id="right-splitter"><button class="one-touch" id="expand-right-btn">◂</button><button class="one-touch" id="collapse-right-btn">▸</button></div>
+
+    <aside id="instruments-pane" data-java-class="shipeditor.components.instrument.ship.ShipInstrumentsPane">
+      <div class="tab-strip card-tabs" id="instrument-outer-tabs"></div>
+      <div class="tab-strip underline-tabs" id="instrument-subtabs"></div>
+      <div id="instrument-body"></div>
+    </aside>
+  </div>
+
+  <!-- STATUS BAR -->
+  <footer id="status-bar" data-java-class="shipeditor.components.ViewerStatusPanel">
+    <div class="status-left">
+      <span id="status-size" title="Width × Height of active layer">Size: 290 × 450</span>
+      <span class="status-sep"></span>
+      <button id="coords-btn" class="coords-btn" title="Choose coordinate system">Coords: (0.0, 0.0) ▾</button>
+      <div id="coords-popup" class="coords-popup">
+        <div class="menu-item" data-coord-mode="WORLD"><span class="menu-item-left"><span class="menu-check">●</span>World</span></div>
+        <div class="menu-item" data-coord-mode="SPRITE_CENTER"><span class="menu-item-left"><span class="menu-check"></span>Sprite center</span></div>
+        <div class="menu-item" data-coord-mode="SHIPCENTER_ANCHOR"><span class="menu-item-left"><span class="menu-check"></span>Ship center (anchor)</span></div>
+        <div class="menu-item" data-coord-mode="SHIP_CENTER"><span class="menu-item-left"><span class="menu-check"></span>Ship center</span></div>
+      </div>
+      <span class="status-sep"></span>
+      <label class="inline-row" title="Mousewheel to zoom · Right-click to reset"><span>Zoom</span><input id="zoom-spinner" class="status-spinner" type="number" min="10" max="800" step="10" value="100" /><span>%</span></label>
+      <label class="inline-row" title="CTRL+Mousewheel to rotate · Right-click to reset"><span>Rotation</span><input id="rotation-spinner" class="status-spinner" type="number" min="0" max="360" step="1" value="0" /><span>°</span></label>
+    </div>
+    <div class="status-center hidden" id="progress-panel" data-java-class="shipeditor.components.ProgressBarPanel">
+      <span id="progress-label">Loading: Hulls, Weapons</span>
+      <div class="indeterminate-track"><div class="indeterminate-bar"></div></div>
+    </div>
+    <div class="status-right">
+      <label class="inline-row" title="Spacebar to toggle"><input type="checkbox" id="mirror-checkbox" checked /><span>Mirroring</span></label>
+      <label class="inline-row" title="Maximum distance at which mirrored points link"><span>Distance</span><input type="number" class="status-spinner" min="0" max="5" value="5" style="width:42px" /></label>
+    </div>
+  </footer>
+</div>
+
+<!-- FLOATING POPUPS & DIALOGS -->
+<div id="slot-hover-tip" data-java-class="shipeditor.components.viewer.painters.points.ship.WeaponSlotOverlayRenderer"></div>
+<div id="context-menu-popup" class="ctx-menu" data-java-class=""></div>
+<div id="dialog-backdrop">
+  <div class="dialog-box" id="dialog-box" data-java-class="">
+    <div class="dialog-titlebar"><span id="dialog-title">Dialog</span><button class="tab-close" id="dialog-close-x" title="Close (Esc)">×</button></div>
+    <div class="dialog-body" id="dialog-body"></div>
+    <div class="dialog-footer" id="dialog-footer"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  /* ==================== EXACT REPO CONSTANTS ==================== */
+  // WeaponType exact colors (GlColors converts AWT Color to Vector4f / 255.0f)
+  const WEAPON_TYPES = [
+    { id: 'BALLISTIC', name: 'Ballistic', color: '#FFD700' },
+    { id: 'ENERGY', name: 'Energy', color: '#46C8FF' },
+    { id: 'MISSILE', name: 'Missile', color: '#9BFF00' },
+    { id: 'LAUNCH_BAY', name: 'Launch Bay', color: '#FFFFFF' },
+    { id: 'UNIVERSAL', name: 'Universal', color: '#EBEBEB' },
+    { id: 'HYBRID', name: 'Hybrid', color: '#FFA500' },
+    { id: 'SYNERGY', name: 'Synergy', color: '#00FFC8' },
+    { id: 'COMPOSITE', name: 'Composite', color: '#D7FF00' },
+    { id: 'BUILT_IN', name: 'Built in', color: '#C3C3C3' },
+    { id: 'DECORATIVE', name: 'Decorative', color: '#FF0000' },
+    { id: 'SYSTEM', name: 'System', color: '#919191' },
+    { id: 'STATION_MODULE', name: 'Station Module', color: '#AA00FF' },
+  ];
+  const WTYPE_COLOR = Object.fromEntries(WEAPON_TYPES.map(w => [w.id, w.color]));
+
+  const COLLISION_SUGGESTIONS = ['NONE','RAY','RAY_FIGHTER','FIGHTER','SHIP','PROJECTILE_NO_FF','PROJECTILE_FF','MISSILE_NO_FF','MISSILE_FF','HITS_SHIPS_AND_ASTEROIDS','HITS_SHIPS_ONLY_FF','HITS_SHIPS_ONLY_NO_FF','PROJECTILE_FIGHTER','ASTEROID'];
+
+  // Exact HotkeyHelpPainter lists (bottom-to-top display order preserved top-to-bottom visually reversed)
+  const HOTKEY_HINTS = {
+    LAYER: [],
+    COLLISION: ['Move point: LMB and drag', 'Alter radius: CTRL and move'],
+    SHIELD: ['Move point: LMB and drag', 'Alter radius: CTRL and move'],
+    BOUNDS: ['Move point: LMB and drag', 'Add point: SHIFT + LMB', 'Insert point: CTRL + LMB', 'Finish placing points: Esc', 'Remove point: Backspace'],
+    WEAPON_SLOTS: ['Move point: LMB and drag', 'Add point: SHIFT + LMB', 'Alter arc: ALT or Q + RMB and drag', 'Alter angle: ALT or Q + LMB and drag'],
+    LAUNCH_BAYS: ['Add bay: CTRL + LMB', 'Add port: SHIFT + LMB'],
+    ENGINES: ['Add point: SHIFT + LMB', 'Alter size: ALT or Q + RMB and drag', 'Alter angle: ALT or Q + LMB and drag'],
+    BUILT_IN_MODS: [], BUILT_IN_WINGS: [], SKIN_DATA: [], SKIN_SLOTS: [], SKIN_ENGINES: [], SKIN_REMOVALS: [],
+    VARIANT_DATA: [],
+    VARIANT_WEAPONS: ['Uninstall weapon: Backspace', 'Install weapon: CTRL+LMB'],
+    VARIANT_MODULES: ['Uninstall module: Backspace', 'Install module: CTRL+LMB'],
+    WEAPON_DATA: [], WEAPON_VISUALS: [], WEAPON_OFFSETS: [], PROJECTILE_DATA: [],
+  };
+
+  const SHIP_TABS = {
+    Hull: [
+      { name: 'Hull Data', key: 'H', mode: 'LAYER' },
+      { name: 'Collision', key: 'C', mode: 'COLLISION' },
+      { name: 'Shield', key: 'S', mode: 'SHIELD' },
+      { name: 'Bounds', key: 'B', mode: 'BOUNDS' },
+      { name: 'Engines', key: 'E', mode: 'ENGINES' },
+    ],
+    Fittings: [
+      { name: 'Weapon Slots', key: 'W', mode: 'WEAPON_SLOTS' },
+      { name: 'Launch Bays', key: 'L', mode: 'LAUNCH_BAYS' },
+      { name: 'Built-in Mods', key: 'H', mode: 'BUILT_IN_MODS' },
+      { name: 'Built-in Wings', key: 'N', mode: 'BUILT_IN_WINGS' },
+    ],
+    Skins: [
+      { name: 'Skin Data', key: 'K', mode: 'SKIN_DATA' },
+      { name: 'Slot Overrides', key: 'O', mode: 'SKIN_SLOTS' },
+      { name: 'Engine Overrides', key: 'E', mode: 'SKIN_ENGINES' },
+      { name: 'Removals', key: 'R', mode: 'SKIN_REMOVALS' },
+    ],
+    Variants: [
+      { name: 'Variant Data', key: 'V', mode: 'VARIANT_DATA' },
+      { name: 'Weapons', key: 'T', mode: 'VARIANT_WEAPONS' },
+      { name: 'Modules', key: 'M', mode: 'VARIANT_MODULES' },
+      { name: 'Hullmods', key: '', mode: 'VARIANT_DATA' },
+      { name: 'Wings', key: '', mode: 'VARIANT_DATA' },
+    ],
+  };
+
+  const SLOT_OVERRIDES_DATA = [
+    { id: 'WS 001', bType: 'BALLISTIC', bMount: 'TURRET', bSize: 'LARGE', bAngle: 0, bArc: 180, hasOv: true, ovType: 'BALLISTIC', ovMount: 'HARDPOINT', ovSize: 'LARGE', ovAngle: 0, ovArc: 120, roMod: 0 },
+    { id: 'WS 002', bType: 'BALLISTIC', bMount: 'TURRET', bSize: 'LARGE', bAngle: 0, bArc: 180, hasOv: false, ovType: 'BALLISTIC', ovMount: 'TURRET', ovSize: 'LARGE', ovAngle: 0, ovArc: 180, roMod: 0 },
+    { id: 'WS 003', bType: 'ENERGY', bMount: 'TURRET', bSize: 'MEDIUM', bAngle: 45, bArc: 120, hasOv: true, ovType: 'MISSILE', ovMount: 'HARDPOINT', ovSize: 'MEDIUM', ovAngle: 45, ovArc: 0, roMod: 1 },
+  ];
+  const ENG_OVERRIDES_DATA = [
+    { idx: 0, bAngle: 180, bLen: 92, bWidth: 24, hasOv: true, ovAngle: 180, ovLen: 98, ovWidth: 26, ovStyle: 'LOW_TECH' },
+    { idx: 1, bAngle: 180, bLen: 92, bWidth: 24, hasOv: false, ovAngle: 180, ovLen: 92, ovWidth: 24, ovStyle: '' },
+    { idx: 2, bAngle: 180, bLen: 64, bWidth: 18, hasOv: false, ovAngle: 180, ovLen: 64, ovWidth: 18, ovStyle: '' },
+  ];
+
+  const UI_CLASS_INDEX = [
+    ['PrimaryWindow', 'shipeditor.PrimaryWindow', 'Shell', () => {}],
+    ['PrimaryMenuBar', 'shipeditor.menubar.PrimaryMenuBar', 'Menu', () => highlight('#menu-bar')],
+    ['MainToolBar', 'shipeditor.menubar.MainToolBar', 'Toolbar', () => highlight('#main-toolbar')],
+    ['ViewerLayersPanel', 'shipeditor.components.layering.ViewerLayersPanel', 'Tabs', () => highlight('#layers-panel')],
+    ['TripleSplitContainer', 'shipeditor.components.TripleSplitContainer', 'Layout', () => highlight('#triple-split')],
+    ['GameDataPanel', 'shipeditor.components.datafiles.GameDataPanel', 'Sidebar', () => highlight('#game-data-panel')],
+    ['DataTreePanel', 'shipeditor.components.datafiles.trees.DataTreePanel', 'Tree', () => { state.dataTab = 'hulls'; renderDataTabBody(); highlight('#data-tab-body'); }],
+    ['DataTreeContextMenuController', 'shipeditor.components.datafiles.trees.DataTreeContextMenuController', 'Menu', () => showCtxPreset('treeHull')],
+    ['ShipFilesSubpanel', 'shipeditor.components.datafiles.trees.ShipFilesSubpanel', 'Details', () => { state.dataTab = 'hulls'; state.dataDetailTab = 'overview'; renderDataTabBody(); highlight('.data-tree-lower'); }],
+    ['DataTreeVariantPanelBuilder', 'shipeditor.components.datafiles.trees.DataTreeVariantPanelBuilder', 'Details', () => { state.dataTab = 'hulls'; state.dataDetailTab = 'overview'; renderDataTabBody(); highlight('.data-tree-lower'); }],
+    ['HullStylesPanel', 'shipeditor.components.datafiles.styles.HullStylesPanel', 'Styles', () => { state.dataTab = 'hullStyles'; renderDataTabBody(); highlight('#data-tab-body'); }],
+    ['EngineStylesPanel', 'shipeditor.components.datafiles.styles.EngineStylesPanel', 'Styles', () => { state.dataTab = 'engineStyles'; renderDataTabBody(); highlight('#data-tab-body'); }],
+    ['PrimaryViewer', 'shipeditor.components.viewer.PrimaryViewer', 'Canvas', () => highlight('#viewer-area')],
+    ['HotkeyHelpPainter', 'shipeditor.components.viewer.painters.HotkeyHelpPainter', 'Overlay', () => { setShipTab('Hull', 'Bounds'); highlight('#hotkey-hud'); }],
+    ['WeaponSlotOverlayRenderer', 'shipeditor.components.viewer.painters.points.ship.WeaponSlotOverlayRenderer', 'Overlay', () => { setShipTab('Fittings', 'Weapon Slots'); highlight('#viewer-area'); }],
+    ['WeaponSlotContextMenu', 'shipeditor.components.viewer.painters.points.ship.WeaponSlotContextMenu', 'Menu', () => showCtxPreset('slotWeapon')],
+    ['ViewerMarqueeSelector', 'shipeditor.components.viewer.control.ViewerMarqueeSelector', 'Overlay', () => { state.overlays.marquee = true; syncOverlays(); highlight('#marquee-rect'); }],
+    ['DraggedObjectsPainter', 'shipeditor.components.viewer.painters.DraggedObjectsPainter', 'Overlay', () => { state.overlays.ghost = true; syncOverlays(); highlight('#drag-ghost'); }],
+    ['ZoomFadedLabel', 'shipeditor.components.viewer.painters.ZoomFadedLabel', 'Overlay', () => { state.overlays.zoomLbl = true; syncOverlays(); highlight('#viewer-area'); }],
+    ['GlColors', 'shipeditor.components.viewer.painters.GlColors', 'Graphics', () => { setShipTab('Fittings', 'Weapon Slots'); highlight('#viewer-area'); }],
+    ['ViewerStatusPanel', 'shipeditor.components.ViewerStatusPanel', 'Status', () => highlight('#status-bar')],
+    ['ProgressBarPanel', 'shipeditor.components.ProgressBarPanel', 'Status', () => { state.loading = true; $('#loading-toggle-btn').classList.add('active'); syncViewerAndStatus(); highlight('#progress-panel'); }],
+    ['ToastManager', 'shipeditor.utility.components.ToastManager', 'Overlay', () => toast('ToastManager sample notification', 'success')],
+    ['ShipInstrumentsPane', 'shipeditor.components.instrument.ship.ShipInstrumentsPane', 'Instruments', () => { state.activeLayerId = 'l1'; syncAll(); highlight('#instruments-pane'); }],
+    ['LayerCircumstancePanel', 'shipeditor.components.instrument.LayerCircumstancePanel', 'Instruments', () => setShipTab('Hull', 'Hull Data')],
+    ['HullDataControlPanel', 'shipeditor.components.instrument.ship.hull.HullDataControlPanel', 'Instruments', () => setShipTab('Hull', 'Hull Data')],
+    ['CollisionPanel', 'shipeditor.components.instrument.ship.centers.CollisionPanel', 'Instruments', () => setShipTab('Hull', 'Collision')],
+    ['ModuleAnchorPanel', 'shipeditor.components.instrument.ship.centers.ModuleAnchorPanel', 'Instruments', () => setShipTab('Hull', 'Collision')],
+    ['ShieldPanel', 'shipeditor.components.instrument.ship.centers.ShieldPanel', 'Instruments', () => setShipTab('Hull', 'Shield')],
+    ['BoundsPanel', 'shipeditor.components.instrument.ship.bounds.BoundsPanel', 'Instruments', () => setShipTab('Hull', 'Bounds')],
+    ['EnginesPanel', 'shipeditor.components.instrument.ship.engines.EnginesPanel', 'Instruments', () => setShipTab('Hull', 'Engines')],
+    ['WeaponSlotsPanel', 'shipeditor.components.instrument.ship.slots.WeaponSlotsPanel', 'Instruments', () => setShipTab('Fittings', 'Weapon Slots')],
+    ['LaunchBaysPanel', 'shipeditor.components.instrument.ship.bays.LaunchBaysPanel', 'Instruments', () => setShipTab('Fittings', 'Launch Bays')],
+    ['BuiltInHullmodsPanel', 'shipeditor.components.instrument.ship.builtins.hullmods.BuiltInHullmodsPanel', 'Instruments', () => setShipTab('Fittings', 'Built-in Mods')],
+    ['SkinHullmodsListPane', 'shipeditor.components.instrument.ship.builtins.hullmods.SkinHullmodsListPane', 'Instruments', () => setShipTab('Fittings', 'Built-in Mods')],
+    ['BuiltInWingsPanel', 'shipeditor.components.instrument.ship.builtins.wings.BuiltInWingsPanel', 'Instruments', () => setShipTab('Fittings', 'Built-in Wings')],
+    ['SkinInfoPanel', 'shipeditor.components.instrument.ship.skins.SkinInfoPanel', 'Instruments', () => setShipTab('Skins', 'Skin Data')],
+    ['SkinSlotOverridesPanel', 'shipeditor.components.instrument.ship.skins.SkinSlotOverridesPanel', 'Instruments', () => setShipTab('Skins', 'Slot Overrides')],
+    ['SkinEngineOverridesPanel', 'shipeditor.components.instrument.ship.skins.SkinEngineOverridesPanel', 'Instruments', () => setShipTab('Skins', 'Engine Overrides')],
+    ['SkinRemovalsPanel', 'shipeditor.components.instrument.ship.skins.SkinRemovalsPanel', 'Instruments', () => setShipTab('Skins', 'Removals')],
+    ['VariantChooserPanel', 'shipeditor.components.instrument.ship.variant.VariantChooserPanel', 'Instruments', () => setShipTab('Variants', 'Variant Data')],
+    ['EmptyVariantBanner', 'shipeditor.components.instrument.ship.variant.EmptyVariantBanner', 'Instruments', () => { state.showEmptyVariantBanner = true; setShipTab('Variants', 'Variant Data'); }],
+    ['VariantDataPanel', 'shipeditor.components.instrument.ship.variant.VariantDataPanel', 'Instruments', () => setShipTab('Variants', 'Variant Data')],
+    ['VariantOrdnancePanel', 'shipeditor.components.instrument.ship.variant.VariantOrdnancePanel', 'Instruments', () => setShipTab('Variants', 'Variant Data')],
+    ['VariantWeaponsPanel', 'shipeditor.components.instrument.ship.variant.VariantWeaponsPanel', 'Instruments', () => setShipTab('Variants', 'Weapons')],
+    ['WeaponTreeContextMenuController', 'shipeditor.components.instrument.ship.variant.WeaponTreeContextMenuController', 'Menu', () => showCtxPreset('varWpn')],
+    ['ModuleControlPanel', 'shipeditor.components.instrument.ship.variant.modules.ModuleControlPanel', 'Instruments', () => setShipTab('Variants', 'Modules')],
+    ['VariantHullmodsPanel', 'shipeditor.components.instrument.ship.variant.hullmods.VariantHullmodsPanel', 'Instruments', () => setShipTab('Variants', 'Hullmods')],
+    ['SuppressedModsPanel', 'shipeditor.components.instrument.ship.variant.hullmods.SuppressedModsPanel', 'Instruments', () => setShipTab('Variants', 'Hullmods')],
+    ['VariantWingsPanel', 'shipeditor.components.instrument.ship.variant.VariantWingsPanel', 'Instruments', () => setShipTab('Variants', 'Wings')],
+    ['WeaponInstrumentsPane', 'shipeditor.components.instrument.weapon.WeaponInstrumentsPane', 'Instruments', () => { state.activeLayerId = 'l3'; syncAll(); highlight('#instruments-pane'); }],
+    ['WeaponPropertiesPanel', 'shipeditor.components.instrument.weapon.WeaponPropertiesPanel', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Properties'; syncAll(); }],
+    ['WeaponProjectileHandler', 'shipeditor.components.instrument.weapon.WeaponProjectileHandler', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Properties'; syncAll(); }],
+    ['WeaponFiringLogicHandler', 'shipeditor.components.instrument.weapon.WeaponFiringLogicHandler', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Properties'; syncAll(); }],
+    ['WeaponAudioHandler', 'shipeditor.components.instrument.weapon.WeaponAudioHandler', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Properties'; syncAll(); }],
+    ['WeaponVisualsPanel', 'shipeditor.components.instrument.weapon.WeaponVisualsPanel', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Sprites'; syncAll(); }],
+    ['WeaponMuzzleFlashHandler', 'shipeditor.components.instrument.weapon.WeaponMuzzleFlashHandler', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Sprites'; syncAll(); }],
+    ['WeaponSmokeHandler', 'shipeditor.components.instrument.weapon.WeaponSmokeHandler', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Sprites'; syncAll(); }],
+    ['WeaponOffsetsPanel', 'shipeditor.components.instrument.weapon.WeaponOffsetsPanel', 'Instruments', () => { state.activeLayerId = 'l3'; state.weaponOuterTab = 'Offsets'; syncAll(); }],
+    ['ProjectileInstrumentsPane', 'shipeditor.components.instrument.projectile.ProjectileInstrumentsPane', 'Instruments', () => { state.activeLayerId = 'l4'; syncAll(); highlight('#instruments-pane'); }],
+    ['FirstTimeSetupDialog', 'shipeditor.components.dialogs.FirstTimeSetupDialog', 'Dialog', () => openDialog('firstTime')],
+    ['ModSelectionDialog', 'shipeditor.components.dialogs.ModSelectionDialog', 'Dialog', () => openDialog('modSelect')],
+    ['PreferencesDialog', 'shipeditor.components.settings.PreferencesDialog', 'Dialog', () => openDialog('prefs')],
+    ['FilterDialogs', 'shipeditor.components.datafiles.trees.FilterDialogs', 'Dialog', () => openDialog('filters')],
+    ['ExportDialog', 'shipeditor.components.dialogs.ExportDialog', 'Dialog', () => openDialog('export')],
+    ['PickWeaponDialog', 'shipeditor.utility.components.dialog.PickWeaponDialog', 'Dialog', () => openDialog('pickWeapon')],
+    ['PickHullmodDialog', 'shipeditor.utility.components.dialog.PickHullmodDialog', 'Dialog', () => openDialog('pickHullmod')],
+    ['SlotCreationPane', 'shipeditor.components.instrument.ship.slots.SlotCreationPane', 'Dialog', () => openDialog('slotDefaults')],
+    ['PointChangeDialog', 'shipeditor.utility.components.dialog.PointChangeDialog', 'Dialog', () => openDialog('pointChange')],
+    ['WeaponGroupTableDialog', 'shipeditor.utility.components.dialog.WeaponGroupTableDialog', 'Dialog', () => openDialog('weaponGroups')],
+    ['DataProblemsDialog', 'shipeditor.utility.components.dialog.DataProblemsDialog', 'Dialog', () => openDialog('dataProblems')],
+    ['WeaponQAReportDialog', 'shipeditor.utility.components.dialog.WeaponQAReportDialog', 'Dialog', () => openDialog('qaWeapon')],
+    ['HullQAReportDialog', 'shipeditor.utility.components.dialog.HullQAReportDialog', 'Dialog', () => openDialog('qaHull')],
+    ['HelpMainPanel', 'shipeditor.components.help.HelpMainPanel', 'Dialog', () => openDialog('help')],
+    ['LogsPanel', 'shipeditor.components.logging.LogsPanel', 'Dialog', () => openDialog('logs')],
+  ];
+
+  /* ==================== STATE ==================== */
+  const state = {
+    layers: [
+      { id: 'l1', type: 'ship', title: 'Onslaught (XIV)*', badges: ['h','v'], size: '290 × 450' },
+      { id: 'l2', type: 'ship', title: 'Hammerhead (LG)*', badges: ['s'], size: '140 × 174' },
+      { id: 'l3', type: 'weapon', title: 'Autopulse Laser*', badges: ['w'], size: '36 × 52' },
+      { id: 'l4', type: 'projectile', title: 'Reaper Torpedo*', badges: ['p'], size: '12 × 32' },
+    ],
+    activeLayerId: 'l1',
+    dataTab: 'hulls',
+    dataDetailTab: 'overview',
+    selectedLeaf: 'onslaught_xiv',
+    weaponAutoExpand: false,
+    shipOuterTab: 'Hull',
+    shipSubTab: 'Hull Data',
+    weaponOuterTab: 'Properties',
+    projOuterTab: 'Layer',
+    instrumentMinimized: false,
+    boundsTool: 'SELECT',
+    anchorDefined: true,
+    showEmptyVariantBanner: false,
+    selectedSlotOvIdx: 0,
+    selectedEngOvIdx: 0,
+    recoilPreview: 0,
+    coordMode: 'WORLD',
+    zoom: 100,
+    rotation: 0,
+    loading: false,
+    overlays: { marquee: false, ghost: false, zoomLbl: false },
+    checks: { selHold: true, cursorSnap: true, rotRound: true, viewRotate: true, bgGrid: true, cursorGuides: true, spriteBounds: true, spriteCenter: true, hideNonBuiltIn: false },
+    radios: { selMode: 'CLOSEST' },
+    mods: [
+      { folder: 'nexerelin', name: 'Nexerelin', ver: '0.11.2', author: 'Histidine', id: 'nexerelin', checked: true },
+      { folder: 'tahlan_shipworks', name: 'Tahlan Shipworks', ver: '1.3.1', author: 'Nia Tahl', id: 'tahlan', checked: true },
+      { folder: 'diable_avionics', name: 'Diable Avionics', ver: '2.7.5', author: 'Tartiflette', id: 'diableavionics', checked: true },
+      { folder: 'uaf', name: 'United Aurora Federation', ver: '0.75d', author: 'CY', id: 'uaf', checked: false },
+      { folder: 'luddic_enhancement', name: 'Luddic Enhancement', ver: '1.2.6', author: 'King Alfonzo', id: 'luddic_enhancement', checked: false },
+    ],
+    dialogTab: { prefs: 'general', export: 'print', filters: 'ship', help: 'getting_started' },
+    cleanupTreeSplit: null,
+  };
+
+  const DATA_TABS_META = {
+    hulls: { csv: true, placeholder: 'Filter hulls...', packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'onslaught', label: 'Onslaught', tag: '[Capital]' }, { id: 'onslaught_xiv', label: 'Onslaught (XIV)', tag: '[Capital]' }, { id: 'eagle', label: 'Eagle', tag: '[Cruiser]' }, { id: 'hammerhead', label: 'Hammerhead', tag: '[Destroyer]' }, { id: 'lasher', label: 'Lasher', tag: '[Frigate]' }] },
+      { name: 'nexerelin', cls: 'pinned', leaves: [{ id: 'remnant_nova', label: 'Nova (Custom)', tag: '[Capital]' }] },
+      { name: 'tahlan_shipworks', cls: '', leaves: [{ id: 'tahlan_kassadar', label: 'Kassadar', tag: '[Cruiser]' }] },
+    ]},
+    weapons: { csv: false, placeholder: 'Filter weapons...', topCheckbox: true, packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'tpc', label: '[Large] Thermal Pulse Cannon', color: WTYPE_COLOR.ENERGY }, { id: 'autopulse', label: '[Large] Autopulse Laser', color: WTYPE_COLOR.ENERGY }, { id: 'hephag', label: '[Large] Hephaestus Assault Gun', color: WTYPE_COLOR.BALLISTIC }, { id: 'hveldriver', label: '[Medium] Hypervelocity Driver', color: WTYPE_COLOR.BALLISTIC }] },
+      { name: 'tahlan_shipworks', cls: '', leaves: [{ id: 'tahlan_stahl', label: '[Large] Stahl Kinetic Lance', color: WTYPE_COLOR.BALLISTIC }] },
+    ]},
+    projectiles: { csv: false, placeholder: 'Find in tree...', packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'reaper_torp', label: 'reaper_torp' }, { id: 'atropos_torp', label: 'atropos_torp' }, { id: 'hephag_shot', label: 'hephag_shot' }] },
+    ]},
+    wings: { csv: true, placeholder: 'Find in tree...', packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'talon_wing', label: 'Talon Interceptor Wing' }, { id: 'broadsword_wing', label: 'Broadsword Bomber Wing' }, { id: 'dagger_wing', label: 'Dagger Torpedo Bomber' }] },
+    ]},
+    hullmods: { csv: true, placeholder: 'Find in tree...', packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'heavyarmor', label: 'Heavy Armor' }, { id: 'targetingunit', label: 'Integrated Targeting Unit' }, { id: 'fourteenth', label: 'Fourteenth Battlegroup' }] },
+    ]},
+    systems: { csv: true, placeholder: 'Find in tree...', packages: [
+      { name: 'starsector-core', cls: 'core', leaves: [{ id: 'burn_drive', label: 'Burn Drive' }, { id: 'high_energy_focus', label: 'High Energy Focus' }, { id: 'ammofeed', label: 'Accelerated Ammo Feeder' }] },
+    ]},
+  };
+
+  /* ==================== HELPERS ==================== */
+  const $ = (sel, root = document) => root.querySelector(sel);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+
+  function toast(msg, level = 'info') {
+    const el = document.createElement('div');
+    el.className = `toast ${level}`;
+    el.textContent = msg;
+    $('#toast-area').appendChild(el);
+    setTimeout(() => el.remove(), 2500);
+  }
+
+  function highlight(sel) {
+    const el = $(sel);
+    if (!el) return;
+    el.classList.add('highlight-pulse');
+    setTimeout(() => el.classList.remove('highlight-pulse'), 1400);
+  }
+
+  function setShipTab(outer, sub) {
+    state.activeLayerId = 'l1';
+    state.shipOuterTab = outer;
+    state.shipSubTab = sub;
+    state.instrumentMinimized = false;
+    syncAll();
+  }
+
+  function getActiveLayer() { return state.layers.find(l => l.id === state.activeLayerId) || null; }
+
+  function getCurrentMode() {
+    const layer = getActiveLayer();
+    if (!layer) return 'LAYER';
+    if (layer.type === 'weapon') return state.weaponOuterTab === 'Offsets' ? 'WEAPON_OFFSETS' : state.weaponOuterTab === 'Sprites' ? 'WEAPON_VISUALS' : 'WEAPON_DATA';
+    if (layer.type === 'projectile') return state.projOuterTab === 'Projectile Data' ? 'PROJECTILE_DATA' : 'LAYER';
+    return ((SHIP_TABS[state.shipOuterTab] || []).find(t => t.name === state.shipSubTab) || {}).mode || 'LAYER';
+  }
+
+  /* ==================== CONTEXT MENUS (ALL 16 REAL POPUPS) ==================== */
+  const CTX_MENUS = {
+    tabShip: { cls: 'ViewerLayersPanel.TabContextListener', items: [
+      ['Load new sprite'], ['Create new ship data'], '-', ['Select ship entry'], '-',
+      ['Save hull data'], ['Save active variant'], '-', ['Flip active ship points horizontally'], '-',
+      ['High-Resolution Sprite Print...', () => openDialog('export')],
+    ]},
+    tabWeapon: { cls: 'ViewerLayersPanel.TabContextListener', items: [['Save weapon data'], '-', ['High-Resolution Sprite Print...', () => openDialog('export')]] },
+    tabProj: { cls: 'ViewerLayersPanel.TabContextListener', items: [['Save projectile data'], '-', ['High-Resolution Sprite Print...', () => openDialog('export')]] },
+    tabEmpty: { cls: 'ViewerLayersPanel.TabContextListener', items: [['Create new layer (Ship Layer / Weapon Layer)...', () => addLayer('ship')]] },
+    slotWeapon: { cls: 'WeaponSlotContextMenu.createWeaponContextMenu', items: [
+      ['Installed: Hephaestus Assault Gun (WS 001)', null, true], '-',
+      ['Change Weapon...', () => openDialog('pickWeapon')],
+      ['Clear Weapon'], '-',
+      ['Copy weapon to mirrored slot'],
+      ['Fill all matching slots with this weapon'],
+      ['Select slot for install'],
+    ]},
+    slotModule: { cls: 'WeaponSlotContextMenu.createModuleContextMenu', items: [
+      ['Installed: module_shield_Standard', null, true],
+      ['Edit Module in New Tab'],
+      ['Fork Module Variant'],
+      ['Clear module'], '-',
+      ['Select slot for install'],
+    ]},
+    treePkg: { cls: 'DataTreeContextMenuController', items: [['Pin package / Unpin package'], ['Disable package']] },
+    treeHull: { cls: 'HullsTreePanel.getContextMenu', items: [
+      ['Load as ship layer', () => addLayer('ship')], '-', ['Collapse package'], '-',
+      ['Open source file'], ['Open containing folder'], ['Open data package'], '-', ['Open skin file'],
+    ]},
+    treeWeapon: { cls: 'WeaponsTreePanel.getContextMenu (note: not wired to mouse listener in source)', items: [
+      ['Install as Built-In on WS 001', null, true], ['Fit on WS 001 (Variant)'], '-',
+      ['Load as weapon layer', () => addLayer('weapon')], '-', ['Collapse package'], '-',
+      ['Open source file'], ['Open containing folder'], ['Open data package'],
+    ]},
+    treeWing: { cls: 'WingsTreePanel.getContextMenu', items: [
+      ['Collapse package'], '-', ['Open source file'], ['Open containing folder'], ['Open data package'], '-',
+      ['Add to hull built-in wings'], ['Add to skin built-in wings'], '-', ['Add to variant wings'],
+    ]},
+    treeHullmod: { cls: 'HullmodsTreePanel.getContextMenu', items: [
+      ['Collapse package'], '-', ['Open source file'], ['Open containing folder'], ['Open data package'], '-',
+      ['Add to hull built-ins'], ['Add to skin built-ins'], ['Add to skin built-in removals'], '-',
+      ['Add to variant hullmods'], ['Add to variant perma-mods'], ['Add to variant S-mods'],
+    ]},
+    varWpn: { cls: 'WeaponTreeContextMenuController', items: [
+      ['Change Weapon...', () => openDialog('pickWeapon')],
+      ['Move to Weapon Group ▸ (Group #1..#7 / New Weapon Group)'],
+      ['Uninstall feature'],
+      ['Select weapon entry'],
+    ]},
+    varGrp: { cls: 'WeaponTreeContextMenuController', items: [
+      ['Firing mode ▸ (● Linked / Alternating)'],
+      ['✓ Toggle Autofire'], '-',
+      ['Remove weapon group'],
+    ]},
+    pathMenu: { cls: 'ComponentUtilities.createPathContextMenu', items: [['Open source file'], ['Open containing folder'], ['Open data package (when available)']] },
+    colorMenu: { cls: 'WeaponFirePanelUtilities.createColorLabel', items: [['Adjust value'], ['Clear value']] },
+    offsetRow: { cls: 'WeaponOffsetsPanel', items: [['Remove']] },
+  };
+
+  function showContextMenu(x, y, def) {
+    closeMenus();
+    const pop = $('#context-menu-popup');
+    pop.setAttribute('data-java-class', def.cls);
+    pop.innerHTML = def.items.map(it => {
+      if (it === '-') return `<div class="menu-sep"></div>`;
+      const [label, fn, disabled] = it;
+      return `<div class="menu-item ${disabled ? 'disabled' : ''}">${label}</div>`;
+    }).join('');
+    $$('.menu-item', pop).forEach((el, idx) => {
+      const realItems = def.items.filter(i => i !== '-');
+      const [, fn, disabled] = realItems[idx] || [];
+      if (!disabled) el.addEventListener('click', (e) => { e.stopPropagation(); closeMenus(); if (fn) fn(); else toast(el.textContent); });
+    });
+    pop.classList.add('open');
+    const r = pop.getBoundingClientRect();
+    pop.style.left = `${Math.min(x, window.innerWidth - r.width - 8)}px`;
+    pop.style.top = `${Math.min(y, window.innerHeight - r.height - 8)}px`;
+  }
+
+  function showCtxPreset(key) {
+    const def = CTX_MENUS[key];
+    if (!def) return;
+    showContextMenu(window.innerWidth / 2 - 120, 120, def);
+    $('#ctx-preview-select').value = '';
+  }
+
+  /* ==================== RENDER: LAYER TABS ==================== */
+  function renderLayerTabs() {
+    const panel = $('#layers-panel');
+    panel.innerHTML = '';
+    for (const layer of state.layers) {
+      const tab = document.createElement('div');
+      tab.className = `layer-tab ${layer.id === state.activeLayerId ? 'active' : ''}`;
+      const badgesHtml = layer.badges.length ? `<span class="dirty-badges">${layer.badges.map(b => `<span class="badge ${b}">${b.toUpperCase()}</span>`).join('')}</span>` : '';
+      tab.innerHTML = `${badgesHtml}<span>${layer.title}</span><button class="tab-close" title="Remove this layer">×</button>`;
+      tab.title = layer.type === 'ship' ? `Sprite file: ${layer.title}\nHull file: onslaught.ship\nSkin file: onslaught_xiv.skin`
+        : layer.type === 'weapon' ? 'Main sprite file: autopulse_turret.png\nGun sprite file: Not loaded\nWeapon spec file: autopulse.wpn'
+        : 'Projectile spec: reaper_torp.proj\nProjectile ID: reaper_torp';
+      tab.addEventListener('click', (e) => {
+        if (e.target.classList.contains('tab-close')) { closeLayer(layer.id); return; }
+        state.activeLayerId = layer.id; syncAll();
+      });
+      tab.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        showContextMenu(e.clientX, e.clientY, CTX_MENUS[layer.type === 'ship' ? 'tabShip' : layer.type === 'weapon' ? 'tabWeapon' : 'tabProj']);
+      });
+      panel.appendChild(tab);
+    }
+    const addBtn = document.createElement('button');
+    addBtn.className = 'layer-add-btn'; addBtn.title = 'New Ship Layer (Ctrl+N)'; addBtn.textContent = '+';
+    addBtn.addEventListener('click', () => addLayer('ship'));
+    panel.appendChild(addBtn);
+    panel.oncontextmenu = (e) => { if (e.target === panel) { e.preventDefault(); showContextMenu(e.clientX, e.clientY, CTX_MENUS.tabEmpty); } };
+    const hasLayers = state.layers.length > 0;
+    $('#tb-remove-layer').disabled = !hasLayers;
+    $('#menu-remove-layer').classList.toggle('disabled', !hasLayers);
+  }
+
+  function addLayer(type) {
+    const id = 'l' + Math.random().toString(36).slice(2,6);
+    state.layers.push({ id, type, title: type === 'weapon' ? 'New Weapon Layer' : 'New Ship Layer', badges: [], size: type === 'weapon' ? '32 × 48' : '180 × 240' });
+    state.activeLayerId = id;
+    toast(`Created ${type} layer`, 'success');
+    syncAll();
+  }
+
+  function closeLayer(id) {
+    state.layers = state.layers.filter(l => l.id !== id);
+    if (state.activeLayerId === id) state.activeLayerId = state.layers.length ? state.layers[0].id : null;
+    syncAll();
+  }
+
+  /* ==================== RENDER: LEFT GAME DATA PANEL ==================== */
+  function renderDataTabBody() {
+    const body = $('#data-tab-body');
+    const tab = state.dataTab;
+    $$('#data-tabs-strip .tab-btn').forEach(b => b.classList.toggle('active', b.dataset.datatab === tab));
+
+    if (tab === 'hullStyles' || tab === 'engineStyles') {
+      const isHull = tab === 'hullStyles';
+      body.setAttribute('data-java-class', isHull ? 'shipeditor.components.datafiles.styles.HullStylesPanel' : 'shipeditor.components.datafiles.styles.EngineStylesPanel');
+      const items = isHull
+        ? [['HIGH_TECH', '#64d2ff', '#2a4566'], ['MIDLINE', '#ffd466', '#594e36'], ['LOW_TECH', '#ff7043', '#5c3c31'], ['XIV_BATTLESGROUP', '#ff9040', '#4f3a32']]
+        : [['HIGH_TECH', '#64b5ff', '#3b6699'], ['LOW_TECH', '#ff8c3a', '#803b1e'], ['OMEGA', '#d96bff', '#682d8f']];
+      body.innerHTML = `<div class="details-scroll">${items.map(([name, c1, c2]) => `
+        <div class="style-card">
+          <div class="style-card-title" data-ctx="pathMenu">${name}</div>
+          <div class="swatch-row"><span>${isHull ? 'Shield ring color:' : 'Engine color:'}</span><span class="swatch swatch-wide" data-ctx="colorMenu" style="background:${c1}"></span></div>
+          <div class="swatch-row"><span>${isHull ? 'Shield inner color:' : 'Contrail color:'}</span><span class="swatch swatch-wide" data-ctx="colorMenu" style="background:${c2}"></span></div>
+        </div>`).join('')}</div>`;
+      wireLocalCtx(body);
+      return;
+    }
+
+    const meta = DATA_TABS_META[tab];
+    body.setAttribute('data-java-class', 'shipeditor.components.datafiles.trees.DataTreePanel');
+    const topCheckHtml = meta.topCheckbox ? `<div class="data-tree-top-check"><input type="checkbox" id="auto-expand-chk" ${state.weaponAutoExpand ? 'checked' : ''}/><label for="auto-expand-chk">Auto-expand nodes</label></div>` : '';
+    const ctxLeafKey = tab === 'hulls' ? 'treeHull' : tab === 'weapons' ? 'treeWeapon' : tab === 'wings' ? 'treeWing' : tab === 'hullmods' ? 'treeHullmod' : 'pathMenu';
+    const treeHtml = meta.packages.map(pkg => `
+      <div class="tree-pkg ${pkg.cls}" ${pkg.cls !== 'core' ? 'data-ctx="treePkg"' : ''}>▾ ${pkg.name}</div>
+      ${pkg.leaves.map(leaf => `
+        <div class="tree-leaf ${state.selectedLeaf === leaf.id ? 'selected' : ''}" data-leaf="${leaf.id}" data-ctx="${ctxLeafKey}">
+          ${leaf.color ? `<span class="swatch" style="width:10px;height:10px;background:${leaf.color}"></span>` : ''}
+          <span>${leaf.label}</span>
+          ${leaf.tag ? `<span class="sz-tag">${leaf.tag}</span>` : ''}
+        </div>`).join('')}`).join('');
+
+    const lowerHtml = meta.csv
+      ? `<div class="tab-strip underline-tabs" id="detail-subtabs">
+           <button class="tab-btn ${state.dataDetailTab === 'overview' ? 'active' : ''}" data-dtab="overview">Overview</button>
+           <button class="tab-btn ${state.dataDetailTab === 'csv' ? 'active' : ''}" data-dtab="csv">CSV Data</button>
+         </div>${state.dataDetailTab === 'overview' ? buildOverviewHtml(tab) : buildCsvTableHtml(tab)}`
+      : buildOverviewHtml(tab);
+
+    body.innerHTML = `${topCheckHtml}
+      <div class="data-tree-upper">
+        <div class="search-wrap"><input type="text" id="tree-search-input" placeholder="${meta.placeholder}" /></div>
+        <div class="tree-scroll">${treeHtml}</div>
+      </div>
+      <div class="splitter-h" title="Vertical split (resizeWeight = 0.55)"><button class="one-touch">▴</button><button class="one-touch">▾</button></div>
+      <div class="data-tree-lower">${lowerHtml}</div>`;
+
+    $('#auto-expand-chk')?.addEventListener('change', (e) => state.weaponAutoExpand = e.target.checked);
+    $$('.tree-leaf', body).forEach(el => el.addEventListener('click', () => { state.selectedLeaf = el.dataset.leaf; renderDataTabBody(); }));
+    $$('#detail-subtabs .tab-btn', body).forEach(btn => btn.addEventListener('click', () => { state.dataDetailTab = btn.dataset.dtab; renderDataTabBody(); }));
+    $('#tree-search-input')?.addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      $$('.tree-leaf', body).forEach(el => el.style.display = !q || el.textContent.toLowerCase().includes(q) ? 'flex' : 'none');
+    });
+    $('#tree-search-input')?.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.target.value = ''; e.target.dispatchEvent(new Event('input')); } });
+
+    const splitterH = $('.splitter-h', body), upperPane = $('.data-tree-upper', body);
+    if (splitterH && upperPane) {
+      if (state.cleanupTreeSplit) state.cleanupTreeSplit();
+      let drag = false, sy = 0, sh = 0;
+      splitterH.addEventListener('mousedown', (e) => { if (e.target.classList.contains('one-touch')) return; drag = true; sy = e.clientY; sh = upperPane.getBoundingClientRect().height; document.body.style.cursor = 'row-resize'; });
+      const onMove = (e) => { if (!drag) return; upperPane.style.flex = `0 0 ${Math.max(90, Math.min(body.getBoundingClientRect().height - 100, sh + e.clientY - sy))}px`; };
+      const onUp = () => { if (drag) { drag = false; document.body.style.cursor = ''; } };
+      window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+      state.cleanupTreeSplit = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); };
+      const btns = $$('.one-touch', splitterH);
+      btns[0]?.addEventListener('click', () => upperPane.style.flex = '0 0 100px');
+      btns[1]?.addEventListener('click', () => upperPane.style.flex = '0 0 55%');
+    }
+    wireLocalCtx(body);
+    $$('[data-toast]', body).forEach(b => b.addEventListener('click', () => toast(b.dataset.toast, 'success')));
+  }
+
+  function buildOverviewHtml(tab) {
+    if (tab === 'hulls') return `<div class="details-scroll" style="display:flex;flex-direction:column;gap:6px" data-java-class="shipeditor.components.datafiles.trees.ShipFilesSubpanel">
+      <div style="font-size:11px;line-height:1.45"><div><b>Ship name:</b> Onslaught (XIV)</div><div><b>Ship ID:</b> <span class="mono">onslaught_xiv</span></div><div><b>Designation:</b> Armored Battleship</div><div><b>Hull size:</b> Capital Ship</div></div>
+      <fieldset class="group-box"><legend>Files</legend>
+        <div class="preview-sprite-box"><svg width="70" height="64" viewBox="-50 -50 100 100"><polygon points="0,-42 18,-20 26,8 22,36 8,40 0,32 -8,40 -22,36 -26,8 -18,-20" fill="#5e524a" stroke="#e0a526" stroke-width="1.5"/></svg></div>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <div class="path-link" data-ctx="pathMenu">Hull file: onslaught.ship</div>
+          <div class="path-link" data-ctx="pathMenu">Sprite file: onslaught_xiv.png</div>
+          <label class="inline-row" style="margin-top:2px"><span>Skin:</span><select style="flex:1"><option>Base Hull</option><option selected>onslaught_xiv.skin</option></select></label>
+          <div class="path-link" data-ctx="pathMenu">Skin file: onslaught_xiv.skin</div>
+        </div>
+      </fieldset>
+      <fieldset class="group-box"><legend>Built-in hullmods</legend><div class="inline-row"><span class="badge h" style="width:auto;padding:0 5px">XIV</span><span class="badge s" style="width:auto;padding:0 5px">Heavy Armor</span></div></fieldset>
+      <fieldset class="group-box" data-java-class="shipeditor.components.datafiles.trees.DataTreeVariantPanelBuilder"><legend>Variants</legend>
+        <div style="display:flex;flex-direction:column;gap:3px">
+          <label class="inline-row" data-ctx="pathMenu"><input type="radio" name="hullVar" checked/><span class="path-link" style="flex:1">Variant: Elite (onslaught_xiv_Elite.variant)</span></label>
+          <label class="inline-row" data-ctx="pathMenu"><input type="radio" name="hullVar"/><span class="path-link" style="flex:1">Variant: Standard (onslaught_xiv_Standard.variant)</span></label>
+        </div>
+      </fieldset>
+    </div>`;
+    if (tab === 'weapons') return `<div class="details-scroll"><fieldset class="group-box"><legend>Weapon Info</legend>
+      <div class="preview-sprite-box" style="height:52px"><svg width="46" height="40" viewBox="-25 -25 50 50"><rect x="-10" y="-6" width="20" height="22" rx="3" fill="#4f5d75" stroke="#8ecae6"/><rect x="-4" y="-22" width="8" height="18" fill="#6f84a3"/></svg></div>
+      <div style="font-size:11px;line-height:1.45"><div><b>Weapon name:</b> Autopulse Laser</div><div><b>Weapon size:</b> Large</div></div>
+      <div style="display:flex;flex-direction:column;gap:2px;margin-top:4px">
+        <div class="path-link" data-ctx="pathMenu">Weapon file: autopulse.wpn</div>
+        <div class="path-link" data-ctx="pathMenu">Projectile file: autopulse_shot.proj</div>
+        <div class="path-link" data-ctx="pathMenu">Turret sprite: autopulse_turret_base.png</div>
+        <div class="path-link" data-ctx="pathMenu">Turret gun sprite: autopulse_turret_gun.png</div>
+        <div class="path-link" data-ctx="pathMenu">Turret glow sprite: autopulse_turret_glow.png</div>
+        <div class="path-link" data-ctx="pathMenu">Hardpoint sprite: autopulse_hardpoint_base.png</div>
+      </div>
+      <div style="margin-top:5px;font-size:10.5px"><b>Installable in slots:</b> Energy, Universal, Synergy, Hybrid</div>
+    </fieldset></div>`;
+    if (tab === 'projectiles') return `<div class="details-scroll"><fieldset class="group-box"><legend>Projectile Info</legend>
+      <div class="preview-sprite-box" style="height:46px"><svg width="34" height="34" viewBox="-20 -20 40 40"><polygon points="0,-16 5,-4 4,14 -4,14 -5,-4" fill="#c94a3a" stroke="#ffd166"/></svg></div>
+      <div class="path-link" data-ctx="pathMenu" style="margin-bottom:5px">Proj file: reaper_torp.proj</div>
+      <div class="form-grid">
+        <label>ID:</label><input type="text" value="reaper_torp" />
+        <label>Spec class:</label><input type="text" value="missile" />
+        <label>Missile type:</label><input type="text" value="ROCKET" />
+        <label>Spawn type:</label><input type="text" value="BALLISTIC" />
+        <label>Sprite:</label><input type="text" value="missile_reaper.png" />
+        <label>Bullet sprite:</label><input type="text" value="" />
+        <label>Size (int[]):</label><input type="text" readonly value="[12, 32]" />
+        <label>Center:</label><input type="text" readonly value="[6.0, 16.0]" />
+        <label>Length / Width:</label><div class="inline-row"><input type="number" value="32"/><input type="number" value="12"/></div>
+        <label>Collision radius:</label><input type="number" value="10" />
+        <label>Collision class:</label><input type="text" value="MISSILE_FF" />
+        <label>Collision (fighter):</label><input type="text" value="MISSILE_FF" />
+        <label>Fringe color:</label><input type="text" value="255, 90, 54, 255" />
+        <label>Core color:</label><input type="text" value="255, 240, 194, 255" />
+        <label>Explosion color:</label><input type="text" value="255, 130, 50, 255" />
+        <label>Glow color:</label><input type="text" value="255, 120, 40, 180" />
+        <label>Explosion radius:</label><input type="number" value="160" />
+        <label>Glow / Hit glow:</label><div class="inline-row"><input type="number" value="60"/><input type="number" value="30"/></div>
+        <label>Fade / Flameout:</label><div class="inline-row"><input type="number" value="1.0"/><input type="number" value="1.0"/></div>
+        <label>No eng. / Arming:</label><div class="inline-row"><input type="number" value="0.0"/><input type="number" value="0.1"/></div>
+        <label>Tex scroll / px/tex:</label><div class="inline-row"><input type="number" value="100"/><input type="number" value="5"/></div>
+        <label>Texture type:</label><input type="text" value="ROUGH" />
+        <label>On-fire / On-hit:</label><div class="inline-row"><input type="text" placeholder="fire"/><input type="text" placeholder="hit"/></div>
+        <label>Pass missiles:</label><input type="checkbox" />
+        <label>Pass fighters:</label><input type="checkbox" />
+        <label>Pass dest. ftr.:</label><input type="checkbox" checked />
+      </div>
+      <div class="muted mono" style="font-size:10px;margin-top:5px">Engine spec / Engine slots / Behavior spec / Explosion spec (read-only JSON summaries)</div>
+    </fieldset></div>`;
+    return `<div class="details-scroll"><fieldset class="group-box"><legend>${tab === 'wings' ? 'Wing Info' : tab === 'hullmods' ? 'Hullmod Info' : 'Shipsystem Info'}</legend>
+      <div class="path-link" data-ctx="pathMenu">${tab === 'wings' ? 'Variant file: talon_wing.variant' : tab === 'hullmods' ? 'Sprite file: targeting_unit.png' : 'Icon file: burn_drive.png'}</div>
+      ${tab === 'hullmods' ? '<div class="path-link" data-ctx="pathMenu" style="margin-top:3px">Script class: data.hullmods.TargetingUnit</div>' : ''}
+    </fieldset></div>`;
+  }
+
+  function buildCsvTableHtml(tab) {
+    const rows = tab === 'hulls' ? [['name','Onslaught'],['id','onslaught'],['designation','Battleship'],['shield type','select:OMNI'],['tech/manufacturer','Low Tech'],['system id','burn_drive'],['max speed','40']]
+      : [['id',state.selectedLeaf],['name',state.selectedLeaf],['tags','standard']];
+    return `<div class="csv-actions"><button data-toast="Opened CSV table">Open table</button><button data-toast="Opened CSV folder">Open folder</button><button class="primary" data-toast="Saved CSV changes">Save CSV</button></div>
+      <div class="details-scroll" style="padding:0"><table class="kv-table"><thead><tr><th style="width:45%">Property</th><th>Value</th></tr></thead><tbody>
+        ${rows.map(([k,v]) => v.startsWith('select:') ? `<tr><td>${k}</td><td><select>${['NONE','FRONT','OMNI','PHASE'].map(o => `<option ${o===v.slice(7)?'selected':''}>${o}</option>`).join('')}</select></td></tr>` : `<tr><td>${k}</td><td><input type="text" value="${v}"/></td></tr>`).join('')}
+      </tbody></table></div>`;
+  }
+
+  /* ==================== RENDER: RIGHT INSTRUMENTS PANE ==================== */
+  function renderInstrumentsPane() {
+    const pane = $('#instruments-pane'), outer = $('#instrument-outer-tabs'), sub = $('#instrument-subtabs'), body = $('#instrument-body');
+    const layer = getActiveLayer();
+    pane.classList.toggle('minimized', state.instrumentMinimized);
+
+    if (!layer || layer.type === 'ship') {
+      pane.setAttribute('data-java-class', 'shipeditor.components.instrument.ship.ShipInstrumentsPane');
+      outer.innerHTML = Object.keys(SHIP_TABS).map(n => `<button class="tab-btn ${state.shipOuterTab===n?'active':''}" data-outer="${n}">${n}</button>`).join('');
+      sub.classList.remove('hidden');
+      sub.innerHTML = (SHIP_TABS[state.shipOuterTab] || []).map(t => `<button class="tab-btn ${state.shipSubTab===t.name?'active':''}" data-sub="${t.name}" title="${t.name}${t.key?' (ALT+'+t.key+')':''}">${t.name}</button>`).join('');
+      body.innerHTML = buildShipSubTabHtml(state.shipOuterTab, state.shipSubTab);
+    } else if (layer.type === 'weapon') {
+      pane.setAttribute('data-java-class', 'shipeditor.components.instrument.weapon.WeaponInstrumentsPane');
+      outer.innerHTML = ['Properties','Sprites','Offsets'].map(n => `<button class="tab-btn ${state.weaponOuterTab===n?'active':''}" data-outer="${n}">${n}</button>`).join('');
+      sub.classList.add('hidden');
+      body.innerHTML = buildWeaponTabHtml(state.weaponOuterTab);
+    } else {
+      pane.setAttribute('data-java-class', 'shipeditor.components.instrument.projectile.ProjectileInstrumentsPane');
+      outer.innerHTML = ['Layer','Projectile Data'].map(n => `<button class="tab-btn ${state.projOuterTab===n?'active':''}" data-outer="${n}">${n}</button>`).join('');
+      sub.classList.add('hidden');
+      body.innerHTML = state.projOuterTab === 'Layer' ? buildLayerCircumstanceHtml('reaper_torp.png') : `<fieldset class="group-box" data-java-class="shipeditor.components.instrument.projectile.ProjectileDataPanel"><legend>Projectile data</legend><div class="form-grid"><label>ID:</label><input type="text" readonly value="reaper_torp"/><label>Spec class:</label><input type="text" value="missile"/><label>Missile type:</label><input type="text" value="ROCKET"/></div></fieldset>`;
+    }
+
+    $$('#instrument-outer-tabs .tab-btn').forEach(b => b.addEventListener('click', () => {
+      const name = b.dataset.outer;
+      const cur = !layer || layer.type === 'ship' ? state.shipOuterTab : layer.type === 'weapon' ? state.weaponOuterTab : state.projOuterTab;
+      if (name === cur) state.instrumentMinimized = !state.instrumentMinimized;
+      else {
+        state.instrumentMinimized = false;
+        if (!layer || layer.type === 'ship') { state.shipOuterTab = name; state.shipSubTab = SHIP_TABS[name][0].name; }
+        else if (layer.type === 'weapon') state.weaponOuterTab = name;
+        else state.projOuterTab = name;
+      }
+      syncViewerAndStatus(); renderInstrumentsPane();
+    }));
+    $$('#instrument-subtabs .tab-btn').forEach(b => b.addEventListener('click', () => { state.shipSubTab = b.dataset.sub; state.instrumentMinimized = false; syncViewerAndStatus(); renderInstrumentsPane(); }));
+    $$('[data-open-dialog]', body).forEach(el => el.addEventListener('click', () => openDialog(el.dataset.openDialog)));
+    $$('[data-toast]', body).forEach(el => el.addEventListener('click', () => toast(el.dataset.toast)));
+    $$('[data-btool]', body).forEach(el => el.addEventListener('click', () => { state.boundsTool = el.dataset.btool; renderInstrumentsPane(); }));
+    $$('[data-ov-slot]', body).forEach(el => el.addEventListener('click', () => { state.selectedSlotOvIdx = Number(el.dataset.ovSlot); renderInstrumentsPane(); }));
+    $$('[data-ov-eng]', body).forEach(el => el.addEventListener('click', () => { state.selectedEngOvIdx = Number(el.dataset.ovEng); renderInstrumentsPane(); }));
+    $('#toggle-anchor-btn', body)?.addEventListener('click', () => { state.anchorDefined = !state.anchorDefined; renderInstrumentsPane(); });
+    $('#toggle-empty-banner', body)?.addEventListener('change', (e) => { state.showEmptyVariantBanner = e.target.checked; renderInstrumentsPane(); });
+    $('#recoil-slider', body)?.addEventListener('input', (e) => { state.recoilPreview = Number(e.target.value); renderViewerSvg(); });
+    $('#var-more-btn', body)?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const r = e.currentTarget.getBoundingClientRect();
+      showContextMenu(r.left - 130, r.bottom + 2, { cls: 'VariantChooserPanel.moreActionsButton', items: [['Save As Copy...'], '-', ['Reload / Remove'], ['Delete from Disk...']] });
+    });
+    $('#add-wing-btn', body)?.addEventListener('click', () => openDialog('addWing'));
+    wireLocalCtx(body);
+  }
+
+  function buildLayerCircumstanceHtml(spriteName) {
+    return `<fieldset class="group-box" data-java-class="shipeditor.components.instrument.LayerCircumstancePanel"><legend>Layer circumstance</legend>
+      <div class="form-grid">
+        <label>Sprite opacity:</label><input type="range" min="0" max="100" value="100" />
+        <label>Layer rotation:</label><input type="number" min="0" max="360" step="1" value="0" />
+      </div>
+      <fieldset class="group-box" style="margin-top:5px"><legend>Anchor position</legend>
+        <div class="form-grid" title="Point location in world coordinates">
+          <label>X coordinate:</label><input type="number" step="1" value="0.0" />
+          <label>Y coordinate:</label><input type="number" step="1" value="0.0" />
+        </div>
+        <div class="muted" style="font-size:10px;margin-top:2px">Sprite: ${spriteName}</div>
+      </fieldset>
+    </fieldset>`;
+  }
+
+  function buildShipSubTabHtml(outer, sub) {
+    const viewOpts = `<option>Always hidden</option><option>When selected</option><option selected>When edited</option><option>Always shown</option>`;
+    if (outer === 'Hull') {
+      if (sub === 'Hull Data') return `${buildLayerCircumstanceHtml('onslaught_xiv.png')}
+        <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.hull.HullDataControlPanel"><legend>Hull data</legend>
+          <div class="form-grid">
+            <label>Hull name:</label><input type="text" placeholder="Hull name..." value="Onslaught (XIV)" />
+            <label>Hull ID:</label><input type="text" placeholder="Hull ID..." value="onslaught_xiv" />
+            <label>Hull size:</label><select><option>Default</option><option>Fighter</option><option>Frigate</option><option>Destroyer</option><option>Cruiser</option><option selected>Capital</option></select>
+            <label>Hull style:</label><select><option>LOW_TECH</option><option selected>XIV_BATTLESGROUP</option><option>MIDLINE</option><option>HIGH_TECH</option></select>
+            <label class="path-link" data-ctx="pathMenu" title="Right-click to change sprite">Sprite path:</label><input type="text" readonly value="graphics/ships/onslaught/onslaught_xiv.png" />
+            <label>Sprite name:</label><input type="text" readonly value="onslaught_xiv.png" />
+            <label>Covers color:</label><span class="color-chip" data-ctx="colorMenu"><span class="swatch" style="background:#5c4a3e"></span>rgba(92,74,62,255)</span>
+          </div>
+        </fieldset>
+        <details class="collapsible" open><summary>Weapon Slots Summary</summary><div class="collapsible-body" style="line-height:1.55"><div>2× Large Ballistic</div><div>4× Medium Ballistic</div><div>2× Large Missile</div><div>4× Small Energy</div><div>2× Large Launch Bay</div></div></details>`;
+      if (sub === 'Collision') return `
+        <div class="form-grid"><label>Collision opacity:</label><input type="range" min="0" max="100" value="70" /><label>Collision view:</label><select>${viewOpts}</select></div>
+        <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.centers.ShipCenterLocationWidget"><legend>Ship Center</legend>
+          <div class="form-grid"><label>Center position:</label><span class="mono muted">(145.0, 225.0)</span><label>X coordinate:</label><input type="number" step="0.5" value="0.0"/><label>Y coordinate:</label><input type="number" step="0.5" value="0.0"/></div>
+        </fieldset>
+        <div class="form-grid"><label>Collision radius:</label><input type="number" step="1" value="185.0"/></div>
+        <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.centers.ModuleAnchorPanel"><legend>Module Anchor</legend>
+          <div class="form-grid" title="Position offset for ship center (swapped Y/X)">
+            <label>Y coordinate:</label><input type="number" step="0.5" value="${state.anchorDefined ? '12.5' : '0.0'}" ${state.anchorDefined ? '' : 'disabled'}/>
+            <label>X coordinate:</label><input type="number" step="0.5" value="${state.anchorDefined ? '0.0' : '0.0'}" ${state.anchorDefined ? '' : 'disabled'}/>
+          </div>
+          <button id="toggle-anchor-btn" style="width:100%;margin-top:5px">${state.anchorDefined ? 'Clear anchor' : 'Define anchor'}</button>
+        </fieldset>
+        <div class="btn-grid-2"><button data-toast="Auto-calculated collision radius">Auto-Calculate Radius</button><button data-toast="Moved center to sprite center">Set to Sprite Center</button></div>`;
+      if (sub === 'Shield') return `
+        <div class="form-grid"><label>Shield opacity:</label><input type="range" min="0" max="100" value="70" /><label>Shield view</label><select>${viewOpts}</select></div>
+        <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.centers.ShieldCenterLocationWidget"><legend>Shield Center</legend>
+          <div class="form-grid"><label>Shield position:</label><span class="mono muted">(145.0, 215.0)</span><label>X coordinate:</label><input type="number" step="0.5" value="0.0"/><label>Y coordinate:</label><input type="number" step="0.5" value="-10.0"/></div>
+        </fieldset>
+        <div class="form-grid"><label>Shield radius:</label><input type="number" step="1" value="215.0"/></div>
+        <div class="btn-grid-2"><button data-toast="Auto-calculated shield radius">Auto-Calculate Radius</button><button data-toast="Moved shield to sprite center">Set to Sprite Center</button></div>`;
+      if (sub === 'Bounds') {
+        const hint = state.boundsTool === 'SELECT' ? 'Shift+click to add · Ctrl+click to insert' : state.boundsTool === 'ADD' ? 'Click to append · Esc to finish' : 'Click near an edge to insert · Esc to finish';
+        return `<div class="form-grid"><label>Bounds opacity:</label><input type="range" min="0" max="100" value="85" /><label>Bounds view:</label><select>${viewOpts}</select></div>
+          <fieldset class="group-box"><legend>Selected bound</legend><div class="form-grid"><label>X coordinate:</label><input type="number" step="0.5" value="-42.0"/><label>Y coordinate:</label><input type="number" step="0.5" value="180.0"/></div><div class="btn-grid-3" style="margin-top:5px">${['SELECT','ADD','INSERT'].map(t=>`<button class="${state.boundsTool===t?'active':''}" data-btool="${t}">${t[0]+t.slice(1).toLowerCase()}</button>`).join('')}</div><div class="muted" style="text-align:center;font-size:10px;margin-top:3px">${hint}</div></fieldset>
+          <div class="between-row"><label class="inline-row"><input type="checkbox"/><span>Reorder by drag</span></label><button data-toast="Auto-generated bounds">Auto-Generate</button></div>
+          <div class="list-box" data-java-class="shipeditor.utility.components.rendering.PointCellRenderer">
+            ${[['-42.0, 180.0'],['42.0, 180.0'],['96.0, 28.0'],['74.0, -142.0'],['-74.0, -142.0'],['-96.0, 28.0']].map(([p],i)=>`<div class="list-row ${i===0?'selected':''}"><span>Bound #${i}:</span><span class="mono">${p}</span></div>`).join('')}
+          </div>`;
+      }
+      return `<div class="form-grid"><label>Engines view:</label><select>${viewOpts}</select></div>
+        <fieldset class="group-box"><legend>Engine Data</legend><div class="form-grid">
+          <label>Engine angle:</label><input type="number" value="180" step="0.5"/>
+          <label>Engine width:</label><input type="number" value="24" step="0.5"/>
+          <label>Engine length:</label><input type="number" value="92" step="0.5"/>
+          <label>Contrail size:</label><input type="number" value="64"/>
+          <label>Engine style:</label><select><option selected>LOW_TECH</option><option>MIDLINE</option><option>HIGH_TECH</option><option>CUSTOM</option></select>
+        </div></fieldset>
+        <label class="inline-row"><input type="checkbox"/><span>Reorder by drag</span></label>
+        <div class="list-box" data-java-class="shipeditor.utility.components.rendering.EngineCellRenderer">
+          <div class="list-row selected"><span class="inline-row"><span class="swatch" style="width:10px;height:10px;background:#ff8c3a"></span>LOW_TECH #0:</span><span class="mono">-38.0, -162.0</span></div>
+          <div class="list-row"><span class="inline-row"><span class="swatch" style="width:10px;height:10px;background:#ff8c3a"></span>LOW_TECH #1:</span><span class="mono">38.0, -162.0</span></div>
+          <div class="list-row"><span class="inline-row">CUSTOM #2:</span><span class="mono">-16.0, -172.0</span></div>
+        </div>`;
+    }
+
+    if (outer === 'Fittings') {
+      if (sub === 'Weapon Slots') return `<div class="form-grid"><label>Slots view:</label><select>${viewOpts}</select></div>
+        <fieldset class="group-box"><legend>Slot Data</legend><div class="form-grid">
+          <label>Slot ID:</label><div class="inline-row"><input type="text" value="WS 001"/><button title="Generate unique ID">#</button></div>
+          <label>Type:</label><select>${WEAPON_TYPES.map(w=>`<option ${w.id==='BALLISTIC'?'selected':''}>${w.name}</option>`).join('')}</select>
+          <label>Mount:</label><select><option selected>Turret</option><option>Hardpoint</option><option>Hidden</option></select>
+          <label>Size:</label><select><option>Small</option><option>Medium</option><option selected>Large</option></select>
+          <label>Angle / Arc:</label><div class="inline-row"><input type="number" value="0"/><input type="number" value="180"/></div>
+          <label>Render order:</label><input type="number" value="0"/>
+        </div>
+        <fieldset class="group-box" style="margin-top:5px"><legend>Built-In Feature</legend><div class="between-row"><span class="muted">Thermal Pulse Cannon</span><div class="inline-row"><button data-open-dialog="pickWeapon">Install...</button><button title="Remove">🗑</button></div></div></fieldset></fieldset>
+        <div class="between-row"><label class="inline-row"><input type="checkbox"/><span>Reorder by drag</span></label><button data-open-dialog="slotDefaults">New Slot Defaults...</button></div>
+        <div class="list-box" data-java-class="shipeditor.utility.components.rendering.WeaponSlotCellRenderer">
+          <div class="list-row selected" data-ctx="slotWeapon"><span>[Large] <span class="muted">[Turret]</span> <span style="color:${WTYPE_COLOR.BALLISTIC}">[Ballistic]</span> WS 001 <span style="color:#5ac8ff">• TPC</span></span><span class="mono">-36, -88</span></div>
+          <div class="list-row" data-ctx="slotWeapon"><span>[Medium] <span class="muted">[Hardpoint]</span> <span style="color:${WTYPE_COLOR.ENERGY}">[Energy]</span> WS 003</span><span class="mono">-56, 10</span></div>
+          <div class="list-row" data-ctx="slotModule"><span>[Large] <span class="muted">[Hidden]</span> <span style="color:${WTYPE_COLOR.STATION_MODULE}">[Station Module]</span> WS 020</span><span class="mono">0, 40</span></div>
+        </div>`;
+      if (sub === 'Launch Bays') return `<div class="form-grid"><label>Bays view:</label><select>${viewOpts}</select></div>
+        <fieldset class="group-box"><legend>Bay Data</legend><div class="form-grid">
+          <label>Bay ID:</label><input type="text" value="WS 010"/><label>Mount:</label><select><option selected>Hidden</option></select>
+          <label>Size:</label><select><option selected>Large</option></select><label>Angle / Arc:</label><div class="inline-row"><input type="number" value="0"/><input type="number" value="360"/></div><label>Render order:</label><input type="number" value="0"/>
+        </div></fieldset>
+        <div class="list-box"><div class="tree-pkg">▾ WS 010 (Bay)</div><div class="tree-leaf selected">Port #1 (-48.0, 22.0)</div><div class="tree-leaf">Port #2 (-48.0, -14.0)</div><div class="tree-pkg">▾ WS 011 (Bay)</div><div class="tree-leaf">Port #1 (48.0, 22.0)</div></div>`;
+      if (sub === 'Built-in Mods') return `<div class="drag-info-banner"><b>Info:</b><span>Drag and drop from game data widget to add entries.</span></div>
+        ${[['Base built-ins', 'Fourteenth Battlegroup · Heavy Armor', 'BaseHullmodsListPane'], ['Added by skin', 'Solar Shielding', 'SkinHullmodsListPane'], ['Removed by skin', '(None)', 'SkinHullmodsListPane']].map(([t, txt, cls]) => `
+          <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.builtins.hullmods.${cls}"><legend>${t}</legend>
+            <div class="list-box" style="min-height:48px;max-height:80px">${txt.split(' · ').map(m => `<div class="list-row"><span>${m}</span><span class="muted">${m==='(None)'?'':'OP: 0'}</span></div>`).join('')}</div>
+            <div style="display:flex;justify-content:flex-end;margin-top:4px"><button data-open-dialog="pickHullmod">Add...</button></div>
+          </fieldset>`).join('')}`;
+      return `<div class="drag-info-banner"><b>Info:</b><span>Drag and drop from game data widget to add entries.</span></div>
+        <fieldset class="group-box"><legend>Built-in wings</legend><div class="form-grid"><label>Total ship bays:</label><span>2</span><label>Total built-in wings:</label><span>1</span></div></fieldset>
+        ${[['Base built-ins', 'Talon Interceptor Wing', 'BaseWingListPane'], ['Added by skin', 'Broadsword Bomber Wing', 'SkinWingListPane'], ['Removed by skin', '(None)', 'SkinWingListPane']].map(([t, txt, cls]) => `
+          <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.builtins.wings.${cls}"><legend>${t}</legend>
+            <div class="list-box" style="min-height:46px;max-height:76px"><div class="list-row"><span>${txt}</span><span class="muted">${txt==='(None)'?'':'OP: 6'}</span></div></div>
+          </fieldset>`).join('')}`;
+    }
+
+    if (outer === 'Skins') {
+      const chooser = `<div class="inline-row"><label>Skin:</label><select style="flex:1"><option>Base Hull</option><option selected>onslaught_xiv.skin</option></select></div>`;
+      if (sub === 'Skin Data') return `${chooser}
+        <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.skins.SkinInfoPanel"><legend>Skin data</legend>
+          <div class="form-grid"><label>Hull name:</label><input type="text" placeholder="Skin hull name..." value="Onslaught (XIV)" title="Enter to save changes" /></div>
+        </fieldset>`;
+      if (sub === 'Slot Overrides') {
+        const r = SLOT_OVERRIDES_DATA[state.selectedSlotOvIdx];
+        return `${chooser}<div class="info-banner">Skin: onslaught_xiv.skin  —  2 slot override(s)</div>
+          <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.skins.SkinSlotOverridesPanel"><legend>Selected Slot Override</legend>
+            <div class="form-grid">
+              <label>Slot ID:</label><input type="text" readonly value="${r.id}"/>
+              <label>Base Type / Mount / Size:</label><input type="text" readonly value="${r.bType} / ${r.bMount} / ${r.bSize}"/>
+              <label>Status:</label><span style="font-weight:600;color:${r.hasOv?'rgb(100,200,100)':'var(--text-disabled)'}">${r.hasOv?'✓ Has Override':'✗ No Override'}</span>
+              <label>Override Type:</label><select>${WEAPON_TYPES.map(w=>`<option ${w.id===r.ovType?'selected':''}>${w.name}</option>`).join('')}</select>
+              <label>Override Mount:</label><select>${['TURRET','HARDPOINT','HIDDEN'].map(m=>`<option ${m===r.ovMount?'selected':''}>${m}</option>`).join('')}</select>
+              <label>Override Size:</label><select>${['SMALL','MEDIUM','LARGE'].map(s=>`<option ${s===r.ovSize?'selected':''}>${s}</option>`).join('')}</select>
+              <label>Angle / Arc:</label><div class="inline-row"><input type="number" value="${r.ovAngle}"/><input type="number" value="${r.ovArc}"/></div>
+              <label>Render Order Mod:</label><input type="number" value="${r.roMod}"/>
+            </div>
+            <div class="inline-row" style="justify-content:flex-end;margin-top:6px"><button ${r.hasOv?'':'disabled'}>Clear Override</button><button class="primary">Apply Override</button></div>
+          </fieldset>
+          <div style="border:1px solid var(--border);border-radius:3px;overflow:auto"><table class="data-table"><thead><tr><th>Slot ID</th><th>Base Type</th><th>Base Mount</th><th>Base Size</th><th>Override?</th></tr></thead><tbody>
+            ${SLOT_OVERRIDES_DATA.map((d,i)=>`<tr class="${i===state.selectedSlotOvIdx?'selected':''}" data-ov-slot="${i}" style="cursor:pointer"><td>${d.id}</td><td>${d.bType}</td><td>${d.bMount}</td><td>${d.bSize}</td><td style="text-align:center">${d.hasOv?'✓':''}</td></tr>`).join('')}
+          </tbody></table></div>`;
+      }
+      if (sub === 'Engine Overrides') {
+        const r = ENG_OVERRIDES_DATA[state.selectedEngOvIdx];
+        return `${chooser}<div class="info-banner">Skin: onslaught_xiv.skin  —  1 engine override(s)</div>
+          <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.skins.SkinEngineOverridesPanel"><legend>Selected Engine Override</legend>
+            <div class="form-grid">
+              <label>Engine Index:</label><input type="text" readonly value="${r.idx}"/>
+              <label>Status:</label><span style="font-weight:600;color:${r.hasOv?'var(--success)':'var(--text-disabled)'}">${r.hasOv?'✓ Has Override':'✗ No Override'}</span>
+              <label>Override Angle:</label><input type="number" value="${r.ovAngle}"/>
+              <label>Override Length:</label><input type="number" value="${r.ovLen}"/>
+              <label>Override Width:</label><input type="number" value="${r.ovWidth}"/>
+              <label>Override Style:</label><select><option value=""></option><option ${r.ovStyle==='LOW_TECH'?'selected':''}>LOW_TECH</option><option>MIDLINE</option><option>HIGH_TECH</option></select>
+            </div>
+            <div class="inline-row" style="justify-content:flex-end;margin-top:6px"><button ${r.hasOv?'':'disabled'}>Clear Override</button><button class="primary">Apply Override</button></div>
+          </fieldset>
+          <div style="border:1px solid var(--border);border-radius:3px;overflow:auto"><table class="data-table"><thead><tr><th>Index</th><th>Base Angle</th><th>Base Length</th><th>Base Width</th><th>Override?</th></tr></thead><tbody>
+            ${ENG_OVERRIDES_DATA.map((d,i)=>`<tr class="${i===state.selectedEngOvIdx?'selected':''}" data-ov-eng="${i}" style="cursor:pointer"><td>${d.idx}</td><td>${d.bAngle}</td><td>${d.bLen}</td><td>${d.bWidth}</td><td style="text-align:center">${d.hasOv?'✓':''}</td></tr>`).join('')}
+          </tbody></table></div>`;
+      }
+      return `${chooser}${['Remove Weapon Slots','Remove Engine Slots','Remove Built-in Weapons','Remove Built-in Hullmods','Remove Built-in Wings'].map(t=>`<fieldset class="group-box"><legend>${t}</legend><div class="inline-row"><input type="text" placeholder="Enter ID..." style="flex:1"/><button>+</button></div><div class="muted" style="font-size:10px;margin-top:2px">(None)</div></fieldset>`).join('')}`;
+    }
+
+    // Variants
+    if (sub === 'Variant Data') return `
+      <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.variant.VariantChooserPanel"><legend>Variant list</legend>
+        <select style="width:100%;margin-bottom:5px"><option>Empty</option><option selected>onslaught_xiv_Elite</option><option>onslaught_xiv_Standard</option></select>
+        <div class="btn-grid-5"><button data-toast="Created blank variant">New</button><button data-toast="Cloned variant">Clone</button><button data-toast="Load .variant...">Load</button><button data-open-dialog="confirmSave">Save</button><button id="var-more-btn">More ▾</button></div>
+      </fieldset>
+      <label class="inline-row muted" style="font-size:10.5px"><input type="checkbox" id="toggle-empty-banner" ${state.showEmptyVariantBanner?'checked':''}/><span>Preview EmptyVariantBanner</span></label>
+      ${state.showEmptyVariantBanner ? `<div class="info-banner warn" data-java-class="shipeditor.components.instrument.ship.variant.EmptyVariantBanner">No variant selected: editing creates onslaught_xiv_custom</div>` : ''}
+      <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.variant.VariantDataPanel"><legend>Variant data</legend><div class="form-grid">
+        <label>Ship hull ID:</label><span class="mono">onslaught_xiv</span>
+        <label>Variant ID:</label><input type="text" value="onslaught_xiv_Elite" placeholder="Variant ID..." title="Changes apply on Enter or when leaving the field"/>
+        <label>Display name:</label><input type="text" value="Elite" placeholder="Display name..."/>
+        <label>Flux vents:</label><input type="number" min="0" max="50" value="50"/>
+        <label>Flux capacitors:</label><input type="number" min="0" max="50" value="35"/>
+        <label>Variant quality:</label><input type="number" min="-1" max="1" step="0.05" value="0.75" title="Values less than 0 indicate field is omitted"/>
+        <label>Goal variant</label><input type="checkbox" checked/>
+      </div></fieldset>
+      <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.variant.VariantOrdnancePanel"><legend>Ordnance &amp; Flux Stats</legend><div class="form-grid">
+        <label>Total OP capacity:</label><span>250</span><label>Used OP for ship:</label><span><b>238</b> (W: 118 · M: 35 · F: 0)</span>
+        <label>Vents / Max:</label><span>50 / 50</span><label>Caps / Max:</label><span>35 / 50</span>
+        <label>Flux Capacity:</label><span>27,000</span><label>Flux Dissipation:</label><span>1,500 / s</span>
+        <label>OP status:</label><span style="color:var(--warning);font-weight:700">12 OP remaining</span>
+        <label>OP usage:</label><div class="progress-bar"><div class="progress-fill" style="width:95%;background:var(--warning)"></div><div class="progress-text">238 / 250</div></div>
+      </div></fieldset>`;
+    if (sub === 'Weapons') return `
+      <div class="btn-grid-3"><button data-toast="Added weapon group">Add Group</button><button data-open-dialog="weaponGroups">Rearrange</button><button data-toast="Cleared fitted weapons">Clear All</button></div>
+      <fieldset class="group-box"><legend>Fitted weapons</legend><div class="form-grid"><label>Total OP capacity:</label><span>250</span><label>Used OP for ship:</label><span>238</span><label>Total OP in weapons:</label><span>118</span></div></fieldset>
+      <fieldset class="group-box"><legend>Picked for install</legend><div>[Large] <span style="color:${WTYPE_COLOR.BALLISTIC}">[Ballistic]</span> Hephaestus Assault Gun</div></fieldset>
+      <div class="list-box" style="flex:1;max-height:none" data-java-class="shipeditor.components.instrument.ship.variant.WeaponsTreeCellRenderer">
+        <div class="renderer-two-row renderer-grp" data-ctx="varGrp">[Group] Weapon Group 1 <span class="muted">[Autofire] [Linked]</span></div>
+        <div class="renderer-two-row selected" data-ctx="varWpn"><div class="between-row"><span>[Large] <span style="color:${WTYPE_COLOR.BALLISTIC}">[Ballistic]</span> WS 001</span><span>OP: 18</span></div><div class="muted" style="text-align:right">Hephaestus Assault Gun</div></div>
+        <div class="renderer-two-row" data-ctx="varWpn"><div class="between-row"><span>[Large] <span style="color:${WTYPE_COLOR.BALLISTIC}">[Ballistic]</span> WS 002</span><span>OP: 18</span></div><div class="muted" style="text-align:right">Hephaestus Assault Gun</div></div>
+        <div class="renderer-two-row renderer-grp">[Empty Slots] Unassigned Slots (1)</div>
+        <div class="renderer-two-row" data-ctx="slotWeapon"><div class="between-row"><span>[Medium] <span style="color:${WTYPE_COLOR.ENERGY}">[Energy]</span> WS 003</span><span class="disabled-txt">[Turret]</span></div><div class="disabled-txt" style="text-align:right">Empty</div></div>
+      </div>
+      <fieldset class="group-box"><legend>Selected Weapon Slot</legend>
+        <div style="font-weight:700">WS 001 [Large Ballistic - Hardpoint]</div>
+        <div class="between-row" style="margin-top:3px"><span>Hephaestus Assault Gun <span class="muted">(hephag, OP: 18)</span></span><div class="inline-row"><button data-open-dialog="pickWeapon">Change...</button><button title="Remove">🗑</button></div></div>
+      </fieldset>`;
+    if (sub === 'Modules') return `<div class="between-row"><span>Modules: 2/2 slots filled</span><button data-toast="Loaded modules as layers">Load modules as layers</button></div>
+      <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.variant.modules.ModuleControlPanel"><legend>Selected module</legend>
+        <div class="form-grid"><label>Module opacity</label><input type="range" min="0" max="100" value="100"/><label>Collision view:</label><select>${viewOpts}</select><label>Bounds view</label><select>${viewOpts}</select><label>Slots view</label><select>${viewOpts}</select></div>
+        <div class="between-row" style="margin-top:6px"><b>Module variant:</b><span class="disabled-txt">(2 available)</span></div>
+        <div class="inline-row" style="margin-top:3px"><input type="text" placeholder="Filter modules..." style="flex:1"/><label class="inline-row"><input type="checkbox" checked/>Station modules only</label></div>
+        <div class="inline-row" style="margin-top:4px"><select style="flex:1"><option>module_shield_Standard</option><option>module_armor_Standard</option></select><button data-toast="Installed module variant">Install</button></div>
+      </fieldset>
+      <div class="list-box" data-java-class="shipeditor.utility.components.rendering.InstalledFeatureCellRenderer">
+        <div class="list-row selected" data-ctx="slotModule"><span>WS 020: [Large] <span style="color:${WTYPE_COLOR.STATION_MODULE}">[Station Module]</span></span><span>module_shield_Standard</span></div>
+        <div class="list-row" data-ctx="slotModule"><span>WS 021: [Large] <span style="color:${WTYPE_COLOR.STATION_MODULE}">[Station Module]</span></span><span>module_armor_Standard</span></div>
+      </div>`;
+    if (sub === 'Hullmods') return `<fieldset class="group-box"><legend>Fitted hullmods</legend><div class="form-grid"><label>Total OP capacity:</label><span>250</span><label>Used OP for ship:</label><span>238</span><label>Used OP in hullmods:</label><span>35</span></div></fieldset>
+      ${[['Normal','Integrated Targeting Unit (OP: 20)'],['Permanent','Fourteenth Battlegroup (OP: 0)'],['S-Mods','Armored Weapon Mounts (OP: 0)']].map(([t,v])=>`<fieldset class="group-box"><legend>${t}</legend><div class="list-box" style="min-height:38px;max-height:60px"><div class="list-row"><span>${v}</span></div></div><div style="display:flex;justify-content:flex-end;margin-top:3px"><button data-open-dialog="pickHullmod">Add...</button></div></fieldset>`).join('')}
+      <fieldset class="group-box" data-java-class="shipeditor.components.instrument.ship.variant.hullmods.SuppressedModsPanel"><legend>Suppressed Mods</legend>
+        <div class="list-box" style="min-height:36px;max-height:56px"><div class="list-row"><span class="muted">(None)</span></div></div>
+        <div class="inline-row" style="margin-top:4px"><input type="text" placeholder="Hullmod ID (or click Add to browse)..." style="flex:1"/><button data-open-dialog="pickHullmod">Add...</button></div>
+      </fieldset>`;
+    return `<fieldset class="group-box"><legend>Fitted wings</legend><div class="form-grid"><label>Total OP capacity:</label><span>250</span><label>Used OP for ship:</label><span>238</span><label>Used OP in wings:</label><span>6</span><label>Total ship bays:</label><span>2</span><label>Total built-in wings:</label><span>1</span><label>Total fitted wings:</label><span>1</span></div></fieldset>
+      <div class="list-box" style="flex:1;max-height:none" data-java-class="shipeditor.utility.components.rendering.OrdnancedEntryCellRenderer"><div class="list-row"><span>Talon Interceptor Wing</span><span class="muted">OP: 6</span></div></div>
+      <div class="inline-row" style="justify-content:flex-end"><button id="add-wing-btn">Add...</button><button data-toast="Cleared fitted wings">Clear All</button></div>`;
+  }
+
+  function buildWeaponTabHtml(tab) {
+    const colorRow = (label, hex) => `<label>${label}</label><span class="color-chip" data-ctx="colorMenu">${hex ? `<span class="swatch" style="background:${hex}"></span>${hex}` : 'Not defined'}</span>`;
+    if (tab === 'Properties') return `
+      <details class="collapsible" open data-java-class="shipeditor.components.instrument.weapon.WeaponPropertiesPanel"><summary>Identity</summary><div class="collapsible-body"><div class="form-grid">
+        <label>ID:</label><input type="text" readonly value="autopulse" title="ID is read-only from the spec file"/>
+        <label>Spec Class:</label><select><option selected>projectile</option><option>beam</option></select>
+        <label>Type:</label><select>${WEAPON_TYPES.map(w=>`<option ${w.id==='ENERGY'?'selected':''}>${w.name}</option>`).join('')}</select>
+        <label>Size:</label><select><option>Small</option><option>Medium</option><option selected>Large</option></select>
+        <label>Mount Type Override:</label><select>${WEAPON_TYPES.map(w=>`<option>${w.name}</option>`).join('')}</select>
+      </div></div></details>
+      <details class="collapsible" open><summary>Collision</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Collision Class:</label><select>${COLLISION_SUGGESTIONS.map(c=>`<option ${c==='PROJECTILE_FF'?'selected':''}>${c}</option>`).join('')}</select>
+        <label>By Fighter:</label><select>${COLLISION_SUGGESTIONS.map(c=>`<option ${c==='PROJECTILE_FIGHTER'?'selected':''}>${c}</option>`).join('')}</select>
+      </div></div></details>
+      <details class="collapsible" open data-java-class="shipeditor.components.instrument.weapon.WeaponProjectileHandler"><summary>Projectile</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Projectile Spec ID:</label><input type="text" value="autopulse_shot"/>
+        <label>Barrel Mode:</label><select><option>LINKED</option><option selected>ALTERNATING</option><option>ALTERNATING_BURST</option><option>DUAL</option></select>
+        <label>Animation Type:</label><select><option>NONE</option><option>MUZZLE_FLASH</option><option>GLOW</option><option>SMOKE</option><option selected>GLOW_AND_FLASH</option></select>
+      </div></div></details>
+      <details class="collapsible" open data-java-class="shipeditor.components.instrument.weapon.WeaponFiringLogicHandler"><summary>Firing Logic</summary><div class="collapsible-body" style="display:flex;flex-direction:column;gap:3px">
+        ${['Autocharge','Interruptible Burst','Requires Full Charge','Unaffected By Projectile Speed Bonuses','Show Damage When Decorative','Pass Through Missiles'].map(t=>`<label class="inline-row"><input type="checkbox"/>${t}</label>`).join('')}
+      </div></details>
+      <details class="collapsible" data-java-class="shipeditor.components.instrument.weapon.WeaponAudioHandler"><summary>Audio</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Fire Sound One ID:</label><input type="text" value="autopulse_laser_fire"/>
+        <label>Fire Sound Two ID:</label><input type="text" value=""/>
+      </div><div style="display:flex;flex-direction:column;gap:3px;margin-top:4px">
+        ${['No Impact Sounds','No Shield Impact Sounds','No Non-Shield Impact Sounds','Play Full Fire Sound One','Stop Previous Fire Sound'].map(t=>`<label class="inline-row"><input type="checkbox"/>${t}</label>`).join('')}
+      </div></div></details>
+      <details class="collapsible"><summary>Beam</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Every Frame Effect:</label><input type="text"/><label>Beam Effect:</label><input type="text"/>
+        <label>Fire On Full Charge:</label><input type="checkbox"/>
+        <label>Width:</label><input type="number" value="14"/><label>Core Width Mult:</label><input type="number" value="0.45"/>
+        <label>Tex Scroll Speed:</label><input type="number" value="120"/><label>Fringe Scroll Mult:</label><input type="number" value="1.0"/>
+        <label>Pixels Per Texel:</label><input type="number" value="5"/><label>Texture Type:</label><input type="text" value="SMOOTH"/>
+        <label>Hit Glow Brighten:</label><input type="number" value="0"/><label>Hit Glow Radius:</label><input type="number" value="40"/>
+        <label>Special Glow W / H:</label><div class="inline-row"><input type="number" value="0"/><input type="number" value="0"/></div>
+        <label>Pierce Set:</label><input type="text"/>
+        <label>Use Glow For Hit:</label><input type="checkbox"/><label>Dark Core:</label><input type="checkbox"/>
+        <label>Converge On Point:</label><input type="checkbox"/><label>Skip Idle If 0 Delay:</label><input type="checkbox"/>
+      </div></div></details>`;
+    if (tab === 'Sprites') return `
+      <details class="collapsible" open data-java-class="shipeditor.components.instrument.weapon.WeaponVisualsPanel"><summary>Turret Sprites</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Sprite:</label><input type="text" value="autopulse_turret_base.png"/><label>Under Sprite:</label><input type="text"/><label>Gun Sprite:</label><input type="text" value="autopulse_turret_gun.png"/><label>Glow Sprite:</label><input type="text" value="autopulse_turret_glow.png"/>
+      </div></div></details>
+      <details class="collapsible" open><summary>Hardpoint Sprites</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Sprite:</label><input type="text" value="autopulse_hp_base.png"/><label>Under Sprite:</label><input type="text"/><label>Gun Sprite:</label><input type="text" value="autopulse_hp_gun.png"/><label>Glow Sprite:</label><input type="text" value="autopulse_hp_glow.png"/>
+      </div></div></details>
+      <details class="collapsible" open><summary>Render Flags</summary><div class="collapsible-body" style="display:flex;flex-direction:column;gap:3px">
+        <label class="inline-row"><input type="checkbox"/>Render Below All Weapons</label>
+        <label class="inline-row"><input type="checkbox"/>Render Above All Weapons</label>
+        <label class="inline-row"><input type="checkbox"/>Render Additive</label>
+      </div></details>
+      <details class="collapsible" open><summary>Colors</summary><div class="collapsible-body"><div class="form-grid">
+        ${colorRow('Fringe Color:', '#46C8FF')}${colorRow('Core Color:', '#FFFFFF')}${colorRow('Glow Color:', '#46C8FF')}
+      </div></div></details>
+      <details class="collapsible" open><summary>Animation</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Num Frames:</label><input type="number" value="1"/><label>Frame Rate:</label><input type="number" value="0"/><label>Always Animate:</label><input type="checkbox"/>
+      </div></div></details>
+      <details class="collapsible" data-java-class="shipeditor.components.instrument.weapon.WeaponMuzzleFlashHandler"><summary>Muzzle Flash</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Length:</label><input type="number" value="30"/><label>Spread:</label><input type="number" value="15"/>
+        <label>Particle Size Min:</label><input type="number" value="12"/><label>Particle Size Range:</label><input type="number" value="18"/>
+        <label>Particle Duration:</label><input type="number" value="0.15"/><label>Particle Count:</label><input type="number" value="12"/>
+        ${colorRow('Particle Color:', '#96DCFF')}
+      </div></div></details>
+      <details class="collapsible" data-java-class="shipeditor.components.instrument.weapon.WeaponSmokeHandler"><summary>Smoke</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Size Min (px):</label><input type="number" value="10"/><label>Size Range (px):</label><input type="number" value="14"/>
+        <label>Cloud Count:</label><input type="number" value="4"/><label>Cloud Duration (s):</label><input type="number" value="1.2"/>
+        <label>Cloud Radius (px):</label><input type="number" value="18"/><label>Blowback Count:</label><input type="number" value="2"/>
+        <label>Blowback Duration (s):</label><input type="number" value="0.8"/><label>Blowback Length (px):</label><input type="number" value="22"/>
+        <label>Blowback Spread (px):</label><input type="number" value="12"/>
+        ${colorRow('Particle Color:', null)}
+      </div></div></details>
+      <details class="collapsible"><summary>Misc</summary><div class="collapsible-body"><div class="form-grid">
+        <label>Render Hints:</label><input type="text" placeholder="RENDER_BARREL_BELOW, SUSPEND_RECOIL"/>
+        <label>Display Arc Radius:</label><input type="number" value="0"/>
+      </div></div></details>`;
+    return `<fieldset class="group-box" data-java-class="shipeditor.components.instrument.weapon.WeaponOffsetsPanel"><legend>Weapon offsets</legend>
+      <div class="muted" style="margin-bottom:5px;font-size:10.5px">Firing positions and angles for current mount mode</div>
+      <div class="form-grid">
+        <label>Visual Recoil:</label><input type="number" value="6.0" step="0.5"/>
+        <label>Separate Recoil:</label><input type="checkbox"/>
+        <label>Recoil Preview:</label><input type="range" id="recoil-slider" min="0" max="100" value="${state.recoilPreview}"/>
+      </div></fieldset>
+      <div style="border:1px solid var(--border);border-radius:3px;overflow:auto"><table class="data-table"><thead><tr><th>#</th><th>X</th><th>Y</th><th>Angle</th></tr></thead><tbody>
+        <tr data-ctx="offsetRow"><td>0</td><td>18.0</td><td>-4.5</td><td>0.0</td></tr>
+        <tr data-ctx="offsetRow"><td>1</td><td>18.0</td><td>4.5</td><td>0.0</td></tr>
+      </tbody></table></div>
+      <div style="display:flex;justify-content:flex-end"><button data-toast="Added firing offset point">Add offset</button></div>`;
+  }
+
+  /* ==================== RENDER: VIEWER SVG & OVERLAYS ==================== */
+  function renderViewerSvg() {
+    const svg = $('#viewer-svg'), area = $('#viewer-area'), layer = getActiveLayer(), mode = getCurrentMode();
+    area.classList.toggle('no-grid', !state.checks.bgGrid);
+    area.classList.toggle('show-guides', state.checks.cursorGuides);
+    const scale = state.zoom / 100;
+    const gT = `transform="rotate(${state.rotation}) scale(${scale})"`;
+    const zoomLblAlpha = state.overlays.zoomLbl ? 0.9 : (state.zoom > 20 ? Math.min(1, (state.zoom - 20) / 20) : 0);
+    let inner = '';
+
+    if (!layer) {
+      inner = `<text x="0" y="0" text-anchor="middle" fill="#6f737a" font-size="14">No active layer — press Ctrl+N or pick an entry from GameDataPanel</text>`;
+    } else if (layer.type === 'ship') {
+      const slots = [
+        { id:'WS 001', type:'BALLISTIC', size:'Large', x:-36, y:-88, r:13, arc:180, ang:0, fit:'Hephaestus Assault Gun (18 OP)' },
+        { id:'WS 002', type:'BALLISTIC', size:'Large', x:36, y:-88, r:13, arc:180, ang:0, fit:'Hephaestus Assault Gun (18 OP)' },
+        { id:'WS 003', type:'ENERGY', size:'Medium', x:-56, y:10, r:10, arc:120, ang:45, fit:'(empty)' },
+        { id:'WS 004', type:'MISSILE', size:'Medium', x:56, y:10, r:10, arc:0, ang:0, fit:'(empty)' },
+        { id:'WS 010', type:'LAUNCH_BAY', size:'Large', x:-46, y:74, r:9, arc:360, ang:0, fit:'Talon Wing' },
+        { id:'WS 020', type:'STATION_MODULE', size:'Large', x:0, y:118, r:9, arc:0, ang:0, fit:'module_shield_Standard' },
+      ];
+      inner = `<g ${gT}>
+        ${state.checks.spriteBounds ? `<rect x="-125" y="-190" width="250" height="380" fill="none" stroke="rgba(140,180,255,0.35)" stroke-dasharray="5,4"/>` : ''}
+        ${mode==='SHIELD' ? `<circle cx="0" cy="-10" r="215" fill="rgba(100,185,255,0.08)" stroke="#64b5ff" stroke-width="2" stroke-dasharray="6,4"/>` : ''}
+        ${mode==='COLLISION' ? `<circle cx="0" cy="0" r="185" fill="rgba(255,193,7,0.08)" stroke="#ffc107" stroke-width="2"/>` : ''}
+        <polygon points="0,-175 40,-120 68,-60 88,20 96,120 55,168 18,160 0,145 -18,160 -55,168 -96,120 -88,20 -68,-60 -40,-120" fill="#4d4440" stroke="#a69080" stroke-width="2"/>
+        <polygon points="0,-145 18,-90 22,50 0,105 -22,50 -18,-90" fill="#5e524c" stroke="#c88d55" stroke-width="1"/>
+        ${mode==='BOUNDS' ? `<polygon points="-42,-172 42,-172 96,-28 74,142 -74,142 -96,-28" fill="rgba(80,220,140,0.08)" stroke="#4ade80" stroke-width="1.8"/>${[[-42,-172],[42,-172],[96,-28],[74,142],[-74,142],[-96,-28]].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="4.5" fill="#4ade80" stroke="#000"/>`).join('')}` : ''}
+        ${[[-38,162,22],[38,162,22],[-14,158,15],[14,158,15]].map(([x,y,w])=>`<rect x="${x-w/2}" y="${y-2}" width="${w}" height="${mode==='ENGINES'?56:28}" rx="4" fill="${mode==='ENGINES'?'rgba(255,140,58,0.68)':'rgba(255,130,45,0.35)'}" stroke="${mode==='ENGINES'?'#ffd166':'none'}"/>`).join('')}
+        ${slots.map(s => {
+          const col = WTYPE_COLOR[s.type] || '#EBEBEB';
+          return `<g class="svg-slot" data-slot="${encodeURIComponent(JSON.stringify(s))}" style="cursor:pointer">
+            ${mode==='WEAPON_SLOTS' && s.arc>0 ? `<path d="M ${s.x-26} ${s.y} A 26 26 0 0 1 ${s.x+26} ${s.y}" fill="${col}1f" stroke="${col}" stroke-width="1"/>` : ''}
+            <circle cx="${s.x}" cy="${s.y}" r="${s.r}" fill="rgba(15,18,24,0.62)" stroke="${col}" stroke-width="2"/>
+            ${zoomLblAlpha > 0.05 ? `<text x="${s.x}" y="${s.y - s.r - 4}" text-anchor="middle" fill="${col}" fill-opacity="${zoomLblAlpha}" font-size="9.5" font-family="monospace">${s.id}</text>` : ''}
+          </g>`;
+        }).join('')}
+        ${state.checks.spriteCenter ? `<g stroke="#ff5c5c" stroke-width="1.5"><line x1="-10" y1="0" x2="10" y2="0"/><line x1="0" y1="-10" x2="0" y2="10"/></g>` : ''}
+        ${state.overlays.zoomLbl ? `<text x="0" y="-202" text-anchor="middle" fill="#ffffff" fill-opacity="0.9" font-size="13" font-family="monospace">ZoomFadedLabel (alpha=${zoomLblAlpha.toFixed(2)})</text>` : ''}
+      </g>`;
+    } else if (layer.type === 'weapon') {
+      const recoilPx = state.recoilPreview * 0.16;
+      inner = `<g ${gT}>
+        ${state.checks.spriteBounds ? `<rect x="-60" y="-85" width="120" height="170" fill="none" stroke="rgba(140,180,255,0.35)" stroke-dasharray="5,4"/>` : ''}
+        <rect x="-34" y="-22" width="68" height="72" rx="8" fill="#465166" stroke="#8ecae6" stroke-width="2"/>
+        <g transform="translate(0,${recoilPx})">
+          <rect x="-20" y="-76" width="14" height="58" fill="#6f84a3" stroke="#cbd5e1"/>
+          <rect x="6" y="-76" width="14" height="58" fill="#6f84a3" stroke="#cbd5e1"/>
+          <circle cx="-13" cy="-76" r="5" fill="#fbbf24" stroke="#000"/>
+          <circle cx="13" cy="-76" r="5" fill="#fbbf24" stroke="#000"/>
+        </g>
+        <line x1="0" y1="10" x2="0" y2="48" stroke="#f87171" stroke-width="2"/>
+        ${state.checks.spriteCenter ? `<g stroke="#ff5c5c" stroke-width="1.5"><line x1="-8" y1="0" x2="8" y2="0"/><line x1="0" y1="-8" x2="0" y2="8"/></g>` : ''}
+      </g>`;
+    } else {
+      inner = `<g ${gT}>
+        ${state.checks.spriteBounds ? `<rect x="-28" y="-68" width="56" height="136" fill="none" stroke="rgba(140,180,255,0.35)" stroke-dasharray="5,4"/>` : ''}
+        <polygon points="0,-58 14,-26 12,48 0,58 -12,48 -14,-26" fill="#c94a3a" stroke="#ffd166" stroke-width="2"/>
+        ${state.checks.spriteCenter ? `<g stroke="#ff5c5c" stroke-width="1.5"><line x1="-8" y1="0" x2="8" y2="0"/><line x1="0" y1="-8" x2="0" y2="8"/></g>` : ''}
+      </g>`;
+    }
+
+    svg.innerHTML = inner;
+    $('#viewer-mode-pill').textContent = layer ? `Mode: ${mode} · ${layer.title}` : 'No Active Layer';
+    const hints = HOTKEY_HINTS[mode] || [];
+    $('#hotkey-hud').innerHTML = hints.map(h => `<div>${h}</div>`).join('<br/>');
+
+    const tip = $('#slot-hover-tip');
+    $$('.svg-slot', svg).forEach(el => {
+      const s = JSON.parse(decodeURIComponent(el.dataset.slot));
+      el.addEventListener('mousemove', (e) => {
+        tip.style.display = 'block';
+        tip.style.left = `${e.clientX + 18}px`; tip.style.top = `${e.clientY + 12}px`;
+        tip.innerHTML = `<div style="color:${WTYPE_COLOR[s.type]}">${s.id}  [${s.type} / ${s.size}]</div><div>Arc: ${s.arc}.0°  Angle: ${s.ang}.0°</div><div style="color:${s.fit==='(empty)'?'#a0a0a0':'#82e682'}">Fitted: ${s.fit}</div>`;
+      });
+      el.addEventListener('mouseleave', () => tip.style.display = 'none');
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        showContextMenu(e.clientX, e.clientY, CTX_MENUS[s.type === 'STATION_MODULE' ? 'slotModule' : 'slotWeapon']);
+      });
+    });
+  }
+
+  function syncOverlays() {
+    $('#marquee-rect').style.display = state.overlays.marquee ? 'block' : 'none';
+    $('#drag-ghost').style.display = state.overlays.ghost ? 'block' : 'none';
+    $('#ov-marquee-btn').classList.toggle('active', state.overlays.marquee);
+    $('#ov-ghost-btn').classList.toggle('active', state.overlays.ghost);
+    $('#ov-zoomlbl-btn').classList.toggle('active', state.overlays.zoomLbl);
+    renderViewerSvg();
+  }
+
+  function syncViewerAndStatus() {
+    const layer = getActiveLayer();
+    $('#status-size').textContent = layer ? `Size: ${layer.size}` : 'No layer';
+    $('#zoom-spinner').value = state.zoom;
+    $('#rotation-spinner').value = state.rotation;
+    $('#progress-panel').classList.toggle('hidden', !state.loading);
+    $$('.data-loading-lock').forEach(el => el.classList.toggle('disabled', state.loading));
+    renderViewerSvg();
+  }
+
+  function syncAll() {
+    renderLayerTabs();
+    renderInstrumentsPane();
+    syncViewerAndStatus();
+    const layer = getActiveLayer();
+    $$('[data-layer-switch]').forEach(btn => btn.classList.toggle('active', (!layer && btn.dataset.layerSwitch === 'empty') || (layer && layer.type === btn.dataset.layerSwitch)));
+  }
+
+  function wireLocalCtx(root) {
+    $$('[data-ctx]', root).forEach(el => {
+      el.addEventListener('contextmenu', (e) => {
+        e.preventDefault(); e.stopPropagation();
+        const def = CTX_MENUS[el.dataset.ctx];
+        if (def) showContextMenu(e.clientX, e.clientY, def);
+      });
+    });
+  }
+
+  /* ==================== DIALOGS SUITE (ALL 17 + CLASS INDEX) ==================== */
+  function openDialog(kind) {
+    closeMenus();
+    const backdrop = $('#dialog-backdrop'), box = $('#dialog-box'), title = $('#dialog-title'), body = $('#dialog-body'), footer = $('#dialog-footer');
+    backdrop.className = 'open';
+    box.style.width = '680px';
+
+    if (kind === 'firstTime') {
+      box.setAttribute('data-java-class', 'shipeditor.components.dialogs.FirstTimeSetupDialog'); box.style.width = '520px';
+      title.textContent = 'First-Time Setup';
+      body.innerHTML = `<p style="margin:0 0 6px;font-weight:700">Welcome to Starsector Ship Editor!</p><p class="muted" style="margin:0 0 10px">Please select your Starsector installation folder (contains starsector-core and mods).</p><div class="inline-row"><select style="flex:1"><option>/home/user/Games/starsector</option><option>/opt/starsector</option></select><button>Browse...</button></div>`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button data-close-dialog>Exit</button><button class="primary" data-close-dialog>Confirm</button></div>`;
+    } else if (kind === 'modSelect') {
+      box.setAttribute('data-java-class', 'shipeditor.components.dialogs.ModSelectionDialog'); box.style.width = '700px';
+      title.textContent = 'Select Mods to Index';
+      const drawMods = (q = '') => {
+        const list = state.mods.filter(m => !q || `${m.name} ${m.id} ${m.author} ${m.folder}`.toLowerCase().includes(q));
+        $('#mod-cards-list').innerHTML = list.length ? list.map(m => `<label class="mod-card"><input type="checkbox" data-mod="${m.folder}" ${m.checked?'checked':''}/><div><div><b>${m.name}</b> <span style="color:#4c9aff">v${m.ver}</span> <span class="muted">by ${m.author}</span></div><div class="muted" style="font-size:10.5px">ID: <b>${m.id}</b> | Folder: <i>${m.folder}</i></div></div></label>`).join('') : `<div class="muted" style="padding:10px">No mods match your search.</div>`;
+        $$('[data-mod]', body).forEach(cb => cb.addEventListener('change', () => { state.mods.find(x => x.folder === cb.dataset.mod).checked = cb.checked; $('#mod-status-label').textContent = `${state.mods.filter(x=>x.checked).length} selected · ${list.length} of ${state.mods.length} shown`; }));
+        $('#mod-status-label').textContent = `${state.mods.filter(x=>x.checked).length} selected · ${list.length} of ${state.mods.length} shown`;
+      };
+      body.innerHTML = `<div style="margin-bottom:6px"><b style="font-size:14px">Select Mods to Index</b><div class="muted">Choose which mod packages to parse into the editor database.</div></div><input type="text" id="mod-search-box" placeholder="Search by name, ID, author, or folder..." style="width:100%;height:26px;margin-bottom:8px"/><div id="mod-cards-list" style="max-height:260px;overflow-y:auto"></div><div class="btn-grid-2" style="margin-top:8px"><button id="msel">Select shown</button><button id="mclr">Deselect shown</button><button data-toast="Synced from enabled_mods.json">Sync from Game</button><button data-toast="Refreshed mods directory">Refresh Disk</button></div>`;
+      footer.innerHTML = `<span id="mod-status-label" class="muted"></span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Indexing selected mods...">Index Selected Mods</button></div>`;
+      drawMods();
+      $('#mod-search-box').addEventListener('input', e => drawMods(e.target.value.trim().toLowerCase()));
+      $('#msel').addEventListener('click', () => { state.mods.forEach(m => m.checked = true); drawMods($('#mod-search-box').value.trim().toLowerCase()); });
+      $('#mclr').addEventListener('click', () => { state.mods.forEach(m => m.checked = false); drawMods($('#mod-search-box').value.trim().toLowerCase()); });
+    } else if (kind === 'prefs') {
+      box.setAttribute('data-java-class', 'shipeditor.components.settings.PreferencesDialog'); box.style.width = '680px';
+      title.textContent = 'Preferences';
+      const cur = state.dialogTab.prefs;
+      const content = cur === 'general' ? `<div style="display:flex;flex-direction:column;gap:8px">
+          <fieldset class="group-box"><legend>Startup &amp; Loading</legend><div style="display:flex;flex-direction:column;gap:4px"><label class="inline-row"><input type="checkbox" checked/>Auto-load data at start</label><label class="inline-row"><input type="checkbox"/>Always show Mod Selection at startup</label><label class="inline-row"><input type="checkbox" checked/>Enable file error pop-ups</label></div></fieldset>
+          <fieldset class="group-box"><legend>Mod Management &amp; Indexing</legend><button data-open-dialog="modSelect" style="margin-bottom:5px">Select Mod Packages...</button><div class="muted" style="font-size:10.5px;margin-bottom:3px">Comma-separated list of mod folder names or prefixes to ignore.</div><textarea rows="3" style="width:100%">LazyLib, MagicLib, GraphicsLib</textarea></fieldset>
+          <fieldset class="group-box"><legend>Files &amp; Directories</legend><div class="inline-row"><button>Open settings file</button><button>Open editor folder</button></div></fieldset>
+          <fieldset class="group-box"><legend>Diagnostics &amp; Logging</legend><label class="inline-row"><input type="checkbox"/>Enable developer messages/logs</label></fieldset></div>`
+        : cur === 'theme' ? `<fieldset class="group-box"><legend>Theme</legend><div class="muted" style="margin-bottom:8px">Select application theme (will take effect after restart):</div><div style="display:flex;flex-direction:column;gap:6px;font-size:12.5px">
+          ${[['FLAT_INTELLIJ','Flat IntelliJ'],['FLAT_DARK','Flat Dark'],['ONE_DARK','One Dark'],['ARC_DARK','Arc Dark'],['VUESION','Vuesion']].map(([id,lbl])=>`<label class="inline-row"><input type="radio" name="lafTheme" ${id==='FLAT_DARK'?'checked':''}/>${lbl}</label>`).join('')}
+        </div></fieldset>`
+        : `<fieldset class="group-box"><legend>Starsector Shipmaker</legend><div style="font-size:17px;font-weight:700">Starsector Shipmaker</div><div style="color:rgb(90,180,255);font-weight:700;margin:2px 0 6px">Version 0.0.1f</div><div>Authors: thevolkflower</div><div style="margin-bottom:8px">Started: May 2026</div>
+          <fieldset class="group-box"><legend>Runtime Environment</legend><div class="form-grid"><label>Java Version:</label><span class="muted">17 (OpenJDK)</span><label>Operating System:</label><span class="muted">Linux 6.19 (amd64)</span><label>Core Path:</label><span class="muted mono">starsector/starsector-core</span></div></fieldset></fieldset>`;
+      body.innerHTML = `<div class="tab-strip underline-tabs" style="margin:-12px -12px 10px">${[['general','General'],['theme','Theme'],['about','About']].map(([k,l])=>`<button class="tab-btn ${cur===k?'active':''}" data-dtab="prefs:${k}">${l}</button>`).join('')}</div>${content}`;
+      footer.innerHTML = `<span class="muted">Changes are saved automatically.</span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'filters') {
+      backdrop.className = 'open non-modal'; box.setAttribute('data-java-class', 'shipeditor.components.datafiles.trees.FilterDialogs'); box.style.width = '390px';
+      title.textContent = 'Data Filters (Non-modal)';
+      const cur = state.dialogTab.filters;
+      const content = cur === 'ship'
+        ? `<div class="form-grid" style="grid-template-columns:1fr"><label>Tech / Manufacturer:</label><select><option>Any</option><option>Low Tech</option><option>Midline</option><option>High Tech</option><option>Unknown</option></select><label>Hull Size:</label><select><option>Any</option><option>Default</option><option>Fighter</option><option>Frigate</option><option>Destroyer</option><option>Cruiser</option><option>Capital</option></select></div>`
+        : `<div style="display:flex;flex-direction:column;gap:6px"><label class="inline-row"><input type="checkbox"/>Filter by selected slot</label><label>Tech / Manufacturer:</label><select><option>Any</option><option>Low Tech</option><option>High Tech</option></select><label>Weapon Type:</label><select><option>Any</option>${WEAPON_TYPES.map(w=>`<option>${w.name}</option>`).join('')}</select><label>Weapon Size:</label><select><option>Any</option><option>Small</option><option>Medium</option><option>Large</option></select><label>OP Cost:</label><select><option>Any</option><option>0-4</option><option>5-9</option><option>10-14</option><option>15+</option></select><button>Clear Filters</button></div>`;
+      body.innerHTML = `<div class="tab-strip underline-tabs" style="margin:-12px -12px 10px"><button class="tab-btn ${cur==='ship'?'active':''}" data-dtab="filters:ship">Ship Filters</button><button class="tab-btn ${cur==='weapon'?'active':''}" data-dtab="filters:weapon">Weapon Filters</button></div>${content}`;
+      footer.innerHTML = `<span class="muted">${cur==='ship'?'ShipFilterPanel':'WeaponFilterPanel'}</span><button data-close-dialog>Hide</button>`;
+    } else if (kind === 'export') {
+      box.setAttribute('data-java-class', 'shipeditor.components.dialogs.ExportDialog'); box.style.width = '780px';
+      title.textContent = 'Export Manager';
+      const cur = state.dialogTab.export;
+      const content = cur === 'viewport'
+        ? `<fieldset class="group-box"><legend>Viewport Snapshot</legend><div class="form-grid"><label>Image Format:</label><select><option>PNG</option><option>JPG</option></select><label>Background:</label><label class="inline-row"><input type="checkbox" checked/>Transparent Background</label><label>Solid Color:</label><button disabled>Select Color</button></div></fieldset>`
+        : cur === 'print'
+        ? `<div style="display:grid;grid-template-columns:1fr 240px;gap:10px"><fieldset class="group-box"><legend>Preview</legend><div class="preview-sprite-box" style="height:210px"><svg width="100" height="150" viewBox="-60 -90 120 180"><polygon points="0,-82 22,-42 36,16 30,68 0,78 -30,68 -36,16 -22,-42" fill="#5e524a" stroke="#e0a526" stroke-width="2"/></svg></div></fieldset><fieldset class="group-box"><legend>Sprite Print</legend><div class="form-grid"><label>Output Scale:</label><select>${['1x','2x','3x','4x','5x','6x','8x','10x','16x'].map(s=>`<option>${s}</option>`).join('')}</select><label>Padding (px):</label><input type="number" min="0" max="2000" step="10" value="0"/><label>Background:</label><select><option>Transparent</option><option>Solid Black</option><option>Solid White</option><option>Solid Gray</option></select><label>Render Mounts &amp; Bounds:</label><input type="checkbox"/></div><div style="margin-top:10px;font-weight:600">Output Size: 290 x 450 px</div></fieldset></div>`
+        : `<fieldset class="group-box"><legend>Entity Showcase</legend><div class="form-grid"><label>Showcase Type:</label><select><option>Weapons</option><option>Ships</option><option>Fighters</option></select><label>Filter Mod:</label><select><option>All</option><option>starsector-core</option><option>nexerelin</option></select><label>Cell Size (px):</label><input type="number" min="32" max="2048" step="10" value="120"/><label>Max Entities:</label><input type="number" min="1" max="5000" value="100"/><label>Render Loaded Missiles:</label><input type="checkbox" checked/><label>Background Color:</label><button style="background:rgb(40,40,50);color:#fff">Select Color</button></div></fieldset>`;
+      body.innerHTML = `<div class="tab-strip underline-tabs" style="margin:-12px -12px 10px">${[['viewport','Viewport Snapshot'],['print','Sprite Print'],['showcase','Entity Showcase']].map(([k,l])=>`<button class="tab-btn ${cur===k?'active':''}" data-dtab="export:${k}">${l}</button>`).join('')}</div>${content}`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Export started">Export...</button></div>`;
+    } else if (kind === 'pickWeapon') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.PickWeaponDialog'); box.style.width = '820px';
+      title.textContent = 'Select Weapon';
+      body.innerHTML = `<div class="inline-row" style="margin-bottom:8px;flex-wrap:wrap"><input type="text" placeholder="Search weapons..." style="flex:1;min-width:150px"/><select><option>All packages</option><option>starsector-core</option></select><select><option>All types</option>${WEAPON_TYPES.map(w=>`<option>${w.name}</option>`).join('')}</select><select><option>All sizes</option><option>Small</option><option>Medium</option><option>Large</option></select><label class="inline-row"><input type="checkbox" checked/>Compatible with slot only</label></div>
+        <div style="display:grid;grid-template-columns:1fr 290px;gap:10px">
+          <div class="list-box" style="max-height:290px" data-java-class="shipeditor.utility.components.dialog.WeaponRichCellRenderer">
+            <div class="list-row selected" style="color:${WTYPE_COLOR.BALLISTIC}">Hephaestus Assault Gun (hephag)  [Ballistic / Large]  [Starsector Core]</div>
+            <div class="list-row" style="color:${WTYPE_COLOR.BALLISTIC}">Storm Needler (stormneedler)  [Ballistic / Large]  [Starsector Core]</div>
+            <div class="list-row disabled-txt">Autopulse Laser (autopulse)  [Energy / Large]  [Starsector Core]</div>
+          </div>
+          <fieldset class="group-box" data-java-class="shipeditor.utility.components.dialog.WeaponPreviewPanel"><legend>WeaponPreviewPanel</legend>
+            <div class="preview-sprite-box"><svg width="46" height="46" viewBox="-25 -25 50 50"><rect x="-12" y="-4" width="24" height="22" fill="#4f5d75" stroke="#8ecae6"/></svg></div>
+            <div style="font-size:13px;font-weight:700">Hephaestus Assault Gun</div><div class="disabled-txt">ID: hephag</div><div style="color:${WTYPE_COLOR.BALLISTIC}">Ballistic / Large</div><div style="color:rgb(90,180,255)">Mod: Starsector Core</div>
+            <div style="color:rgb(60,220,100);margin:5px 0">✓ Fits slot WS 001 (Ballistic Large)</div>
+            <div style="font-size:11px;line-height:1.45"><b>Ordnance Points:</b> 18<br/><b>Range:</b> 800<br/><b>Damage:</b> 150<br/><b>Role:</b> Anti Armor<br/><b>Spec:</b> hephag.wpn</div>
+          </fieldset>
+        </div>`;
+      footer.innerHTML = `<span class="muted">3 weapons shown</span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Installed Hephaestus Assault Gun">OK</button></div>`;
+    } else if (kind === 'pickHullmod') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.PickHullmodDialog'); box.style.width = '840px';
+      title.textContent = 'Select Hullmod';
+      body.innerHTML = `<fieldset class="group-box" style="margin-bottom:8px">
+          <div class="inline-row" style="margin-bottom:5px"><label>Search:</label><input type="text" placeholder="Filter hullmods by ID, name, description, or tags" style="flex:1"/><label>Mod / Package:</label><select><option>All Indexed Mods (3 hullmods)</option><option>Starsector Core</option><option>Ship's Mod (nexerelin)</option></select></div>
+          <div class="inline-row"><label>Category / Tag:</label><select><option>All Hullmods</option><option>Standard / Buffs</option><option>D-Mods / Negative</option><option>Logistics</option><option>Shields</option><option>Weapons / Ordnance</option><option>Defense / Armor</option></select><span class="disabled-txt">Hullmods: 3 of 3</span></div>
+        </fieldset>
+        <div style="display:grid;grid-template-columns:1fr 310px;gap:10px">
+          <div class="list-box" style="max-height:290px">
+            <div class="list-row selected"><span><b>Integrated Targeting Unit</b> <span class="disabled-txt">[targetingunit]</span></span><span class="op-badge">20 OP</span></div>
+            <div class="list-row"><span><b>Heavy Armor</b> <span class="disabled-txt">[heavyarmor]</span></span><span class="op-badge">24 OP</span></div>
+            <div class="list-row"><span><b>Compromised Hull</b> <span class="disabled-txt">[comp_hull]</span></span><span><span class="dmod-badge">[D-Mod]</span> <span class="op-badge disabled-txt">0 OP</span></span></div>
+          </div>
+          <fieldset class="group-box"><legend>Preview</legend>
+            <div style="font-size:13px;font-weight:700">Integrated Targeting Unit</div><div class="disabled-txt">ID: targetingunit</div><div style="color:rgb(90,180,255)">Package: Starsector Core</div>
+            <fieldset class="group-box" style="margin:6px 0"><legend>OP Cost by Hull Size</legend><div class="inline-row" style="flex-wrap:wrap"><span class="op-cell">Frigate: 5 OP</span><span class="op-cell">Destroyer: 10 OP</span><span class="op-cell">Cruiser: 15 OP</span><span class="op-cell active-size">Capital: 20 OP</span></div></fieldset>
+            <div style="color:rgb(255,180,90);font-size:10.5px;margin-bottom:4px">Tags: weapons, targeting</div>
+            <div class="muted" style="line-height:1.4">Increases range of ballistic and energy weapons by up to 60% depending on hull size.</div>
+          </fieldset>
+        </div>`;
+      footer.innerHTML = `<span class="muted">Hullmods: 3 of 3</span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Added Integrated Targeting Unit">OK</button></div>`;
+    } else if (kind === 'slotDefaults') {
+      box.setAttribute('data-java-class', 'shipeditor.components.instrument.ship.slots.SlotCreationPane'); box.style.width = '400px';
+      title.textContent = 'Weapon Slot Creation Defaults';
+      body.innerHTML = `<fieldset class="group-box" style="margin-bottom:8px"><legend>New slot values</legend><div style="display:flex;flex-direction:column;gap:4px">
+          <label class="inline-row"><input type="radio" name="scMode"/>From closest slot</label>
+          <label class="inline-row"><input type="radio" name="scMode" checked/>From panel defaults</label></div></fieldset>
+        <div class="form-grid" style="margin-bottom:8px"><label>Default angle:</label><input type="number" min="0" max="360" step="0.5" value="0.0"/><label>Default arc:</label><input type="number" min="0" max="360" step="0.5" value="0.0"/><label>Default render order:</label><input type="number" min="-1000" max="1000" value="0"/></div>
+        <fieldset class="group-box" style="margin-bottom:6px"><legend>Default type (11 — excludes LAUNCH_BAY)</legend><div class="btn-grid-2">${WEAPON_TYPES.filter(w=>w.id!=='LAUNCH_BAY').map((w,i)=>`<label class="inline-row"><input type="radio" name="scType" ${i===0?'checked':''}/><span class="swatch" style="width:10px;height:10px;background:${w.color}"></span>${w.name}</label>`).join('')}</div></fieldset>
+        <div class="btn-grid-2"><fieldset class="group-box"><legend>Default mount</legend>${['Turret','Hardpoint','Hidden'].map((m,i)=>`<label class="inline-row"><input type="radio" name="scMnt" ${i===0?'checked':''}/>${m}</label>`).join('')}</fieldset>
+        <fieldset class="group-box"><legend>Default size</legend>${['Small','Medium','Large'].map((s,i)=>`<label class="inline-row"><input type="radio" name="scSz" ${i===0?'checked':''}/>${s}</label>`).join('')}</fieldset></div>`;
+      footer.innerHTML = `<span></span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'pointChange') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.PointChangeDialog'); box.style.width = '360px';
+      title.textContent = 'Change Point Position';
+      body.innerHTML = `<div style="margin-bottom:6px"><b>Original position:</b> <span class="mono">-42.0, 180.0</span></div><div class="menu-sep"></div><div class="form-grid" style="margin-top:8px"><label>X coordinate (World):</label><input type="number" step="0.005" value="-42.000"/><label>Y coordinate (World):</label><input type="number" step="0.005" value="180.000"/></div>`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Updated point position">OK</button></div>`;
+    } else if (kind === 'weaponGroups') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.WeaponGroupTableDialog'); box.style.width = '720px';
+      title.textContent = 'Rearrange Weapon Groups';
+      body.innerHTML = `<fieldset class="group-box" style="margin-bottom:8px"><legend>Group Properties</legend>
+          <div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:4px 8px;align-items:center"><b>Group</b><b>Autofire</b><b>Fire Mode</b>
+            ${[1,2,3,4,5,6,7].map(i=>`<span>Group ${i}:</span><label class="inline-row"><input type="checkbox" ${i===2?'checked':''}/>Autofire</label><select><option ${i!==2?'selected':''}>LINKED</option><option ${i===2?'selected':''}>ALTERNATING</option></select>`).join('')}
+          </div></fieldset>
+        <fieldset class="group-box"><legend>Weapon Assignments</legend><table class="data-table"><thead><tr><th>Weapon</th>${[1,2,3,4,5,6,7].map(i=>`<th style="text-align:center">${i}</th>`).join('')}</tr></thead><tbody>
+          ${[['Hephaestus Assault Gun',1],['Hephaestus Assault Gun',1],['Hypervelocity Driver',2]].map(([n,g])=>`<tr><td>${n}</td>${[1,2,3,4,5,6,7].map(i=>`<td style="text-align:center"><input type="radio" name="wg_${n}_${g}_${Math.random().toString(36).slice(2,5)}" ${i===g?'checked':''}/></td>`).join('')}</tr>`).join('')}
+        </tbody></table></fieldset>`;
+      footer.innerHTML = `<span class="muted">MAX_WEAPON_GROUPS = 7 (radio-exclusive per row)</span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Weapon groups updated">OK</button></div>`;
+    } else if (kind === 'unsavedLayer') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.DialogHelper'); box.style.width = '440px';
+      title.textContent = 'Unsaved Changes';
+      body.innerHTML = `<p style="margin:0">Layer has unsaved changes. Save them before closing?</p>`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button class="primary" data-close-dialog data-toast="Saved all changes for layer">Save All</button><button data-close-dialog data-toast="Closed without saving">Don't Save</button><button data-close-dialog>Cancel</button></div>`;
+    } else if (kind === 'confirmSave') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.DialogHelper'); box.style.width = '460px';
+      title.textContent = 'Confirm Save';
+      body.innerHTML = `<div style="line-height:1.5;margin-bottom:10px">The following files will be saved:<br/>• <b>onslaught.ship</b><br/>• <b>onslaught_xiv_Elite.variant</b><br/>• <b>module_shield_Standard.variant</b> (cascaded dirty module)</div><label class="inline-row"><input type="checkbox"/>Don't ask again (this session)</label>`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Saved selected files">OK</button></div>`;
+    } else if (kind === 'dataProblems') {
+      box.setAttribute('data-java-class', 'shipeditor.utility.components.dialog.DataProblemsDialog'); box.style.width = '880px';
+      title.textContent = 'Data Problems';
+      body.innerHTML = `<div class="inline-row" style="margin-bottom:8px"><span>Filter:</span><select><option>All categories</option><option>CSV</option><option>JSON</option><option>Missing Sprite</option></select><button>Refresh</button><button data-toast="Copied 2 problem(s) to clipboard">Copy to clipboard</button></div>
+        <table class="data-table"><thead><tr><th>Category</th><th>Source</th><th>Package</th><th>Message</th></tr></thead><tbody><tr><td>CSV</td><td class="mono">ship_data.csv</td><td>example_mod</td><td>Missing icon reference for drone_scout</td></tr><tr><td>JSON</td><td class="mono">bad_wpn.wpn</td><td>example_mod</td><td>Trailing comma recovered by JsonSpecLoader</td></tr></tbody></table>`;
+      footer.innerHTML = `<span class="muted">2 problem(s) shown, 2 total; 14 blank/comment CSV row(s) skipped</span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'qaWeapon' || kind === 'qaHull') {
+      const h = kind === 'qaHull';
+      box.setAttribute('data-java-class', h ? 'shipeditor.utility.components.dialog.HullQAReportDialog' : 'shipeditor.utility.components.dialog.WeaponQAReportDialog'); box.style.width = '700px';
+      title.textContent = h ? 'Hull QA Report' : 'Weapon Offset QA Report';
+      body.innerHTML = `<table class="data-table"><thead><tr><th>${h?'Hull ID':'Weapon ID'}</th><th>Issue</th><th>Details</th></tr></thead><tbody><tr><td class="mono">${h?'example_frigate':'dual_autocannon'}</td><td>${h?'Duplicate Slot':'Offset Count'}</td><td>${h?'Slot WS 003 appears twice in weaponSlots':'Burst size 3 exceeds 2 barrel offsets'}</td></tr></tbody></table>`;
+      footer.innerHTML = `<span class="muted">Found 1 issue(s).</span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'help') {
+      box.setAttribute('data-java-class', 'shipeditor.components.help.HelpMainPanel'); box.style.width = '840px';
+      title.textContent = 'Help (F1)';
+      body.innerHTML = `<div style="display:grid;grid-template-columns:230px 1fr;gap:10px;min-height:260px">
+        <div class="list-box" style="max-height:none" data-java-class="shipeditor.components.help.ArticleTreePanel">
+          <div class="tree-pkg">▾ General</div><div class="tree-leaf selected">Getting Started</div><div class="tree-leaf">Keyboard Shortcuts</div>
+          <div class="tree-pkg">▾ Guides</div><div class="tree-leaf">Station Modules</div>
+          <div class="tree-pkg">▾ User Documentation</div><div class="tree-leaf">Creating Help Articles</div>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px" data-java-class="shipeditor.components.help.parts.ArticleComponents">
+          <div style="font-size:15px;font-weight:700">Getting Started (TITLE)</div>
+          <div style="border-top:1px solid var(--border);padding-top:4px;font-weight:600;font-size:11px" class="muted">ArticleSeparator</div>
+          <div style="line-height:1.5">TEXT_BLOCK: Loaded from built-in classpath JSON (<code>getting_started.json</code>, <code>keyboard_shortcuts.json</code>, <code>station_modules.json</code>, <code>creating_help_articles.json</code>) and external <code>help/</code> files.</div>
+          <div class="code-block">CODE_BLOCK: {\n  "name": "Example",\n  "articleParts": [{ "type": "TITLE", "title": "Intro" }]\n}</div>
+        </div>
+      </div>`;
+      footer.innerHTML = `<span></span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'logs') {
+      box.setAttribute('data-java-class', 'shipeditor.components.logging.LogsPanel'); box.style.width = '780px';
+      title.textContent = 'Logs';
+      body.innerHTML = `<div class="code-block" style="max-height:260px;overflow:auto">16:51:40 INFO  PrimaryWindow - Application start: creating window.\n16:51:41 INFO  IndexScannerTask - Checking if background mod indexing is needed. First run: false\n16:51:41 INFO  CoreIndexManager - Indexed 472 sprites from starsector-core</div>`;
+      footer.innerHTML = `<span class="muted">Read-only Log4j2 JTextArea (GUIAppender + StandardOutputRedirector)</span><button data-close-dialog>Close</button>`;
+    } else if (kind === 'addWing') {
+      box.setAttribute('data-java-class', 'shipeditor.components.instrument.ship.variant.VariantWingsPanel'); box.style.width = '400px';
+      title.textContent = 'Add Fighter Wing';
+      body.innerHTML = `<input type="text" placeholder="Filter wings by name or ID..." style="width:100%;margin-bottom:6px"/><div class="list-box"><div class="list-row selected">Talon Interceptor Wing (talon_wing) - 6 OP</div><div class="list-row">Broadsword Bomber Wing (broadsword_wing) - 10 OP</div><div class="list-row">Dagger Torpedo Bomber (dagger_wing) - 16 OP</div></div>`;
+      footer.innerHTML = `<span></span><div class="inline-row"><button data-close-dialog>Cancel</button><button class="primary" data-close-dialog data-toast="Added wing to variant">OK</button></div>`;
+    } else if (kind === 'classIndex') {
+      box.setAttribute('data-java-class', 'UI_DESIGN.html Class Index'); box.style.width = '820px';
+      title.textContent = `UI Class Index (${UI_CLASS_INDEX.length} extracted classes)`;
+      const drawIdx = (q = '') => {
+        const rows = UI_CLASS_INDEX.filter(r => !q || `${r[0]} ${r[1]} ${r[2]}`.toLowerCase().includes(q));
+        $('#idx-tbody').innerHTML = rows.map(([short, fq, cat], i) => `<tr><td><b>${short}</b></td><td class="mono muted" style="font-size:10px">${fq}</td><td>${cat}</td><td><button data-jump="${UI_CLASS_INDEX.findIndex(x=>x[1]===fq)}">Jump</button></td></tr>`).join('');
+        $$('[data-jump]', body).forEach(b => b.addEventListener('click', () => { closeDialog(); UI_CLASS_INDEX[Number(b.dataset.jump)][3](); }));
+      };
+      body.innerHTML = `<input type="text" id="idx-search" placeholder="Search class name, package, or category..." style="width:100%;height:26px;margin-bottom:8px"/><div style="max-height:360px;overflow:auto;border:1px solid var(--border)"><table class="data-table"><thead><tr><th>Class</th><th>Qualified Name</th><th>Area</th><th>Action</th></tr></thead><tbody id="idx-tbody"></tbody></table></div>`;
+      footer.innerHTML = `<span class="muted">Live jump index across workspace, overlays, menus, and dialogs</span><button data-close-dialog>Close</button>`;
+      drawIdx();
+      $('#idx-search').addEventListener('input', e => drawIdx(e.target.value.trim().toLowerCase()));
+    }
+
+    $$('[data-close-dialog]', box).forEach(el => el.addEventListener('click', closeDialog));
+    $$('[data-open-dialog]', box).forEach(el => el.addEventListener('click', () => openDialog(el.dataset.openDialog)));
+    $$('[data-toast]', box).forEach(el => el.addEventListener('click', () => toast(el.dataset.toast, 'success')));
+    $$('[data-dtab]', box).forEach(el => el.addEventListener('click', () => {
+      const [dlg, t] = el.dataset.dtab.split(':');
+      state.dialogTab[dlg] = t;
+      openDialog(dlg);
+    }));
+  }
+
+  function closeDialog() { $('#dialog-backdrop').className = ''; $('#dialog-gallery-select').value = ''; }
+
+  /* ==================== GLOBAL WIRING ==================== */
+  function closeMenus() {
+    $$('.menu-root.open').forEach(r => r.classList.remove('open'));
+    $('#coords-popup').classList.remove('open');
+    $('#context-menu-popup').classList.remove('open');
+  }
+
+  $$('.menu-root').forEach(root => $('.menu-btn', root).addEventListener('click', (e) => { e.stopPropagation(); const open = root.classList.contains('open'); closeMenus(); if (!open) root.classList.add('open'); }));
+  $$('#menu-bar .menu-item').forEach(item => item.addEventListener('click', (e) => {
+    if (item.classList.contains('has-submenu')) return;
+    e.stopPropagation();
+    if (item.dataset.check) {
+      const k = item.dataset.check; state.checks[k] = !state.checks[k];
+      $('.menu-check', item).textContent = state.checks[k] ? '✓' : '';
+      if (k === 'cursorSnap') $('#tb-snap-btn').classList.toggle('toggled', state.checks.cursorSnap);
+      syncViewerAndStatus();
+    } else if (item.dataset.radio) {
+      state.radios[item.dataset.radio] = item.dataset.val;
+      $$(`.menu-item[data-radio="${item.dataset.radio}"]`).forEach(r => $('.menu-check', r).textContent = r.dataset.val === item.dataset.val ? '●' : '');
+    } else if (item.dataset.openDialog) openDialog(item.dataset.openDialog);
+    else if (item.dataset.action) handleAction(item.dataset.action);
+    else if (item.dataset.toast) toast(item.dataset.toast);
+    closeMenus();
+  }));
+
+  function handleAction(a) {
+    if (a === 'newShipLayer') addLayer('ship');
+    else if (a === 'newWeaponLayer') addLayer('weapon');
+    else if (a === 'removeActiveLayer' && state.activeLayerId) closeLayer(state.activeLayerId);
+    else if (a === 'resetView') { state.zoom = 100; state.rotation = 0; syncViewerAndStatus(); toast('Reset view center'); }
+  }
+
+  $$('#main-toolbar [data-toast]').forEach(b => b.addEventListener('click', () => toast(b.dataset.toast)));
+  $$('#main-toolbar [data-action]').forEach(b => b.addEventListener('click', () => handleAction(b.dataset.action)));
+  $$('#main-toolbar [data-open-dialog]').forEach(b => b.addEventListener('click', () => openDialog(b.dataset.openDialog)));
+  $('#tb-snap-btn').addEventListener('click', () => {
+    state.checks.cursorSnap = !state.checks.cursorSnap;
+    $('#tb-snap-btn').classList.toggle('toggled', state.checks.cursorSnap);
+    const mi = $('.menu-item[data-check="cursorSnap"] .menu-check'); if (mi) mi.textContent = state.checks.cursorSnap ? '✓' : '';
+    toast(`Cursor snapping ${state.checks.cursorSnap ? 'enabled' : 'disabled'}`);
+  });
+  $$('#data-tabs-strip .tab-btn').forEach(btn => btn.addEventListener('click', () => { state.dataTab = btn.dataset.datatab; state.dataDetailTab = 'overview'; renderDataTabBody(); }));
+  $$('[data-layer-switch]').forEach(btn => btn.addEventListener('click', () => {
+    const t = btn.dataset.layerSwitch;
+    if (t === 'empty') state.activeLayerId = null;
+    else { const m = state.layers.find(l => l.type === t); if (!m) { addLayer(t); return; } state.activeLayerId = m.id; }
+    syncAll();
+  }));
+  $('#theme-dark-btn').addEventListener('click', () => { document.documentElement.setAttribute('data-theme','dark'); $('#theme-dark-btn').classList.add('active'); $('#theme-light-btn').classList.remove('active'); });
+  $('#theme-light-btn').addEventListener('click', () => { document.documentElement.setAttribute('data-theme','light'); $('#theme-light-btn').classList.add('active'); $('#theme-dark-btn').classList.remove('active'); });
+  $('#loading-toggle-btn').addEventListener('click', (e) => { state.loading = !state.loading; e.target.classList.toggle('active', state.loading); syncViewerAndStatus(); });
+  $('#annotate-toggle-btn').addEventListener('click', (e) => { document.body.classList.toggle('annotate'); e.target.classList.toggle('active', document.body.classList.contains('annotate')); });
+  $('#ov-marquee-btn').addEventListener('click', () => { state.overlays.marquee = !state.overlays.marquee; syncOverlays(); });
+  $('#ov-ghost-btn').addEventListener('click', () => { state.overlays.ghost = !state.overlays.ghost; syncOverlays(); });
+  $('#ov-zoomlbl-btn').addEventListener('click', () => { state.overlays.zoomLbl = !state.overlays.zoomLbl; syncOverlays(); });
+  $('#ctx-preview-select').addEventListener('change', (e) => { if (e.target.value) showCtxPreset(e.target.value); });
+  $('#dialog-gallery-select').addEventListener('change', (e) => { if (e.target.value) openDialog(e.target.value); });
+  $('#class-index-btn').addEventListener('click', () => openDialog('classIndex'));
+
+  const viewerArea = $('#viewer-area');
+  viewerArea.addEventListener('mousemove', (e) => {
+    const r = viewerArea.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    $('#cursor-guide-h').style.top = `${y}px`; $('#cursor-guide-v').style.left = `${x}px`;
+    $('#coords-btn').textContent = `Coords: (${((x - r.width/2)/(state.zoom/100)).toFixed(1)}, ${((r.height/2 - y)/(state.zoom/100)).toFixed(1)}) ▾`;
+  });
+  viewerArea.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (e.ctrlKey) state.rotation = (state.rotation + (e.deltaY > 0 ? 5 : -5) + 360) % 360;
+    else state.zoom = Math.max(10, Math.min(800, state.zoom + (e.deltaY > 0 ? -10 : 10)));
+    syncViewerAndStatus();
+  }, { passive: false });
+
+  $('#zoom-spinner').addEventListener('input', (e) => { state.zoom = Number(e.target.value) || 100; renderViewerSvg(); });
+  $('#zoom-spinner').addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, { cls: 'ViewerStatusPanel', items: [['Reset zoom level', () => { state.zoom = 100; syncViewerAndStatus(); }]] }); });
+  $('#rotation-spinner').addEventListener('input', (e) => { state.rotation = Number(e.target.value) || 0; renderViewerSvg(); });
+  $('#rotation-spinner').addEventListener('contextmenu', (e) => { e.preventDefault(); showContextMenu(e.clientX, e.clientY, { cls: 'ViewerStatusPanel', items: [['Reset rotation degrees', () => { state.rotation = 0; syncViewerAndStatus(); }]] }); });
+  $('#coords-btn').addEventListener('click', (e) => { e.stopPropagation(); $('#coords-popup').classList.toggle('open'); });
+  $$('#coords-popup .menu-item').forEach(item => item.addEventListener('click', (e) => {
+    e.stopPropagation(); state.coordMode = item.dataset.coordMode;
+    $$('#coords-popup .menu-item').forEach(i => $('.menu-check', i).textContent = i.dataset.coordMode === state.coordMode ? '●' : '');
+    $('#coords-popup').classList.remove('open'); toast(`Coordinate system: ${state.coordMode}`);
+  }));
+
+  function attachColResize(handle, panel, isLeft) {
+    let dragging = false, sx = 0, sw = 0;
+    handle.addEventListener('mousedown', (e) => { if (e.target.classList.contains('one-touch')) return; dragging = true; sx = e.clientX; sw = panel.getBoundingClientRect().width; document.body.style.cursor = 'col-resize'; });
+    window.addEventListener('mousemove', (e) => { if (!dragging) return; panel.style.width = `${Math.max(160, Math.min(620, sw + (isLeft ? e.clientX - sx : sx - e.clientX)))}px`; });
+    window.addEventListener('mouseup', () => { if (dragging) { dragging = false; document.body.style.cursor = ''; } });
+  }
+  attachColResize($('#left-splitter'), $('#game-data-panel'), true);
+  attachColResize($('#right-splitter'), $('#instruments-pane'), false);
+  $('#collapse-left-btn').addEventListener('click', () => $('#game-data-panel').classList.add('collapsed'));
+  $('#expand-left-btn').addEventListener('click', () => $('#game-data-panel').classList.remove('collapsed'));
+  $('#collapse-right-btn').addEventListener('click', () => { state.instrumentMinimized = true; renderInstrumentsPane(); });
+  $('#expand-right-btn').addEventListener('click', () => { state.instrumentMinimized = false; renderInstrumentsPane(); });
+
+  $('#dialog-close-x').addEventListener('click', closeDialog);
+  $('#dialog-backdrop').addEventListener('click', (e) => { if (e.target.id === 'dialog-backdrop' && !e.target.classList.contains('non-modal')) closeDialog(); });
+  document.addEventListener('click', closeMenus);
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeMenus(); closeDialog(); } });
+
+  renderDataTabBody();
+  syncAll();
+})();
+</script>
+</body>
+</html>

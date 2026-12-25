@@ -147,6 +147,14 @@ public class WeaponEnums {
         this.color = tone;
     }
 
+    public Color getUiTextColor() {
+        return Themes.ensureReadableForeground(this.color, Themes.getListBackgroundColor());
+    }
+
+    public Color getUiTextColor(Color background) {
+        return Themes.ensureReadableForeground(this.color, background);
+    }
+
     public static WeaponType value(String textValue) {
         if (textValue == null || textValue.isEmpty()) {
             return null;

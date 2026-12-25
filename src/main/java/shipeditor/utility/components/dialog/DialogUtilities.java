@@ -4,6 +4,7 @@ import shipeditor.components.viewer.entities.WorldPoint;
 import shipeditor.components.viewer.layers.ship.data.ShipVariant;
 import shipeditor.components.viewer.painters.points.ship.features.FittedWeaponGroup;
 import shipeditor.undo.EditDispatch;
+import shipeditor.utility.Errors;
 
 import javax.swing.JDialog;
 import javax.swing.JOptionPane;
@@ -18,7 +19,7 @@ public final class DialogUtilities {
 
     public static void showAdjustPointDialog(WorldPoint point) {
         PointChangeDialog dialog = new PointChangeDialog(point.getPosition());
-        int option = JOptionPane.showConfirmDialog(null, dialog,
+        int option = JOptionPane.showConfirmDialog(Errors.resolveDialogOwner(), dialog,
                 "Change Point Position", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE);
         if (option == JOptionPane.OK_OPTION) {
@@ -29,7 +30,7 @@ public final class DialogUtilities {
 
     public static void showWeaponGroupsDialog(ShipVariant variant) {
         WeaponGroupTableDialog dialog = new WeaponGroupTableDialog(variant);
-        int option = JOptionPane.showConfirmDialog(null, dialog,
+        int option = JOptionPane.showConfirmDialog(Errors.resolveDialogOwner(), dialog,
                 "Rearrange Weapon Groups", JOptionPane.OK_CANCEL_OPTION,
                 JOptionPane.PLAIN_MESSAGE);
         if (option == JOptionPane.OK_OPTION) {
@@ -55,7 +56,7 @@ public final class DialogUtilities {
 
         JOptionPane optionPane = new JOptionPane(dialogPanel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
         optionPaneRef[0] = optionPane;
-        JDialog dialog = optionPane.createDialog(null, "Select Weapon");
+        JDialog dialog = optionPane.createDialog(Errors.resolveDialogOwner(), "Select Weapon");
         dialog.setResizable(true);
         dialogRef[0] = dialog;
 
@@ -123,7 +124,7 @@ public final class DialogUtilities {
 
         JOptionPane optionPane = new JOptionPane(dialogPanel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION);
         optionPaneRef[0] = optionPane;
-        JDialog dialog = optionPane.createDialog(null, "Select Hullmod");
+        JDialog dialog = optionPane.createDialog(Errors.resolveDialogOwner(), "Select Hullmod");
         dialog.setResizable(true);
         dialogRef[0] = dialog;
 

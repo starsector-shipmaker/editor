@@ -50,6 +50,14 @@ final class WeaponSlotOverlayRenderer {
     private transient InstalledFeature weaponPreviewFeature;
     private transient WeaponCSVEntry lastPreviewedEntry;
 
+    void cleanup() {
+        if (weaponPreviewFeature != null) {
+            weaponPreviewFeature.cleanupForRemoval();
+            weaponPreviewFeature = null;
+        }
+        lastPreviewedEntry = null;
+    }
+
     void paintCreationGhost(WeaponSlotPainter painter,
                             SpriteRenderer spriteRenderer,
                             ShapeRenderer shapeRenderer,
@@ -165,7 +173,13 @@ final class WeaponSlotOverlayRenderer {
         }
 
         if (lastPreviewedEntry != pickedWeapon || weaponPreviewFeature == null) {
-            WeaponPainter weaponPainter = pickedWeapon.createPainterFromEntry(null, pickedWeapon.getSpecFile());
+            shipeditor.representation.weapon.WeaponSpecFile specFile = pickedWeapon.getSpecFile();
+            if (specFile == null) {
+                cleanup();
+                return;
+            }
+            cleanup();
+            WeaponPainter weaponPainter = pickedWeapon.createPainterFromEntry(null, specFile);
             weaponPreviewFeature = InstalledFeature.of(
                     hoveredSlot.getId(), pickedWeapon.getWeaponID(), weaponPainter, pickedWeapon);
             lastPreviewedEntry = pickedWeapon;

@@ -36,12 +36,18 @@ import java.awt.event.ActionEvent;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import shipeditor.communication.events.components.ComponentEvents.SelectWeaponDataEntry;
 import shipeditor.communication.events.files.FileEvents.WeaponTreeReloadQueued;
 
 @Log4j2
 public class WeaponsTreePanel extends DataTreePanel {
 
+    private record WeaponDisplayInfo(String title, WeaponType weaponType) {
+    }
+
+    private final Map<String, WeaponDisplayInfo> rendererCache = new ConcurrentHashMap<>();
+    private int selectionGeneration;
     private boolean autoExpandNodes;
     public WeaponsTreePanel() {
         super("Weapon file packages");
@@ -56,11 +62,17 @@ public class WeaponsTreePanel extends DataTreePanel {
     @Override
     protected JTree createCustomTree() {
         JTree custom = super.createCustomTree();
-        custom.setCellRenderer(new WeaponsTreeCellRenderer());
+        custom.setCellRenderer(new WeaponsTreeCellRenderer(rendererCache));
         return custom;
     }
 
     private static class WeaponsTreeCellRenderer extends DefaultTreeCellRenderer {
+        private final Map<String, WeaponDisplayInfo> cache;
+
+        WeaponsTreeCellRenderer(Map<String, WeaponDisplayInfo> cache) {
+            this.cache = cache;
+        }
+
         @Override
         public Component getTreeCellRendererComponent(JTree tree, Object value, boolean sel,
                                                       boolean expanded, boolean leaf, int row, boolean hasFocus) {
@@ -74,24 +86,19 @@ public class WeaponsTreePanel extends DataTreePanel {
             }
             DataTreePanel.configureCellRendererColors(object, this);
             if (object instanceof IndexedFile file && leaf) {
-                var gameData = SettingsManager.getGameData();
-                WeaponCSVEntry entry = gameData != null ? gameData.getOrCreateWeaponEntry(file) : null;
-                if (entry != null) {
-                    WeaponType weaponType = entry.getLazyType();
+                String entityId = file.getEntityId();
+                WeaponDisplayInfo info = entityId != null ? cache.get(entityId) : null;
+                if (info != null) {
+                    WeaponType weaponType = info.weaponType();
                     if (weaponType != null && weaponType.getColor() != null) {
                         setIcon(ComponentUtilities.createIconFromColor(weaponType.getColor(), 10, 10));
                     } else {
                         setIcon(null);
                     }
-                    String title = entry.toString();
-                    var size = entry.getKnownSize();
-                    if (size != null) {
-                        title = "[" + size.getDisplayedName() + "] " + title;
-                    }
-                    setText(title);
+                    setText(info.title());
                 } else {
                     setIcon(null);
-                    setText(file.getEntityName() != null ? file.getEntityName() : file.getEntityId());
+                    setText(file.getEntityName() != null ? file.getEntityName() : entityId);
                 }
             }
             return this;
@@ -145,10 +152,21 @@ public class WeaponsTreePanel extends DataTreePanel {
                     infoPanel.revalidate();
                     infoPanel.repaint();
 
+                    int gen = ++selectionGeneration;
                     java.util.concurrent.CompletableFuture.supplyAsync(() -> {
                         entry.getWeaponImage(); // pre-load sprite off EDT
                         return entry;
-                    }).thenAccept(loaded -> javax.swing.SwingUtilities.invokeLater(() -> updateEntryPanel(loaded)));
+                    }).whenComplete((loaded, err) -> javax.swing.SwingUtilities.invokeLater(() -> {
+                        if (gen != selectionGeneration) {
+                            return;
+                        }
+                        if (err != null) {
+                            log.error("Failed to load weapon entry details for {}", entry.getWeaponID(), err);
+                            resetInfoPanel();
+                            return;
+                        }
+                        updateEntryPanel(loaded);
+                    }));
                 } else {
                     resetInfoPanel();
                 }
@@ -168,8 +186,11 @@ public class WeaponsTreePanel extends DataTreePanel {
     protected java.util.List<DefaultMutableTreeNode> buildTreeNodesBackground() {
         Map<String, List<IndexedFile>> entries = WeaponFilterPanel.getFilteredEntries();
         if (entries == null || entries.isEmpty()) {
+            rendererCache.clear();
             return java.util.Collections.emptyList();
         }
+        rendererCache.clear();
+        var gameData = SettingsManager.getGameData();
         java.util.List<DefaultMutableTreeNode> packageRoots = new java.util.ArrayList<>();
         for (Map.Entry<String, List<IndexedFile>> entryFolder : entries.entrySet()) {
             String modId = entryFolder.getKey();
@@ -187,6 +208,17 @@ public class WeaponsTreePanel extends DataTreePanel {
                     packageRoot = new DefaultMutableTreeNode(modPackage);
                 }
                 for (IndexedFile file : entryFolder.getValue()) {
+                    if (gameData != null && file.getEntityId() != null) {
+                        WeaponCSVEntry entry = gameData.getOrCreateWeaponEntry(file);
+                        if (entry != null) {
+                            String title = entry.toString();
+                            var size = entry.getKnownSize();
+                            if (size != null) {
+                                title = "[" + size.getDisplayedName() + "] " + title;
+                            }
+                            rendererCache.put(file.getEntityId(), new WeaponDisplayInfo(title, entry.getLazyType()));
+                        }
+                    }
                     MutableTreeNode entryNode = new DefaultMutableTreeNode(file);
                     packageRoot.add(entryNode);
                 }
@@ -270,13 +302,21 @@ public class WeaponsTreePanel extends DataTreePanel {
         }
 
         WeaponSpecFile specFile = selected.getSpecFile();
-        builder.addWrappingPathLabel("Weapon file: ", specFile.getWeaponSpecFilePath());
-        var projectileSpecFile = GameDataRepository.getProjectileByID(specFile.getProjectileSpecId());
-        if (projectileSpecFile != null) {
-            builder.addWrappingPathLabel("Projectile file: ", projectileSpecFile.getProjectileSpecFilePath());
+        if (specFile != null) {
+            if (specFile.getWeaponSpecFilePath() != null) {
+                builder.addWrappingPathLabel("Weapon file: ", specFile.getWeaponSpecFilePath());
+            }
+            if (specFile.getProjectileSpecId() != null) {
+                var projectileSpecFile = GameDataRepository.getProjectileByID(specFile.getProjectileSpecId());
+                if (projectileSpecFile != null && projectileSpecFile.getProjectileSpecFilePath() != null) {
+                    builder.addWrappingPathLabel("Projectile file: ", projectileSpecFile.getProjectileSpecFilePath());
+                }
+            }
         }
         WeaponSprites sprites = selected.getSprites();
-        populateSpriteFileLabels(builder, sprites);
+        if (sprites != null) {
+            populateSpriteFileLabels(builder, sprites);
+        }
         builder.addCustomComponent(createInstallableSlotsLabel(selected));
         infoPanel.add(builder.getPanel());
         infoPanel.add(javax.swing.Box.createVerticalStrut(20));

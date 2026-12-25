@@ -51,9 +51,13 @@ final class ViewerKeyShortcutHandler {
     }
 
     void handleKeyPressed(KeyEvent keyEvent) {
+        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        handleKeyPressed(keyEvent, focusOwner);
+    }
+
+    void handleKeyPressed(KeyEvent keyEvent, Component focusOwner) {
         int keyCode = keyEvent.getKeyCode();
         boolean isCtrlDown = keyEvent.isControlDown();
-        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
         boolean isTextFieldFocused = focusOwner instanceof JTextComponent;
 
         if (keyCode == LAYER_DRAG_HOTKEY && StaticController.getEditorMode() != EditorInstrument.BOUNDS) {
@@ -79,11 +83,15 @@ final class ViewerKeyShortcutHandler {
 
         switch (keyCode) {
             case KeyEvent.VK_BACK_SPACE -> {
-                EventBus.publish(new PointRemoveQueued(null, false));
-                EventBus.publish(new DeleteButtonPressed());
+                if (isCanvasFocused(focusOwner)) {
+                    EventBus.publish(new PointRemoveQueued(null, false));
+                    EventBus.publish(new DeleteButtonPressed());
+                    keyEvent.consume();
+                }
             }
             case KeyEvent.VK_C -> {
-                if (isCtrlDown && StaticController.getEditorMode() == EditorInstrument.WEAPON_SLOTS) {
+                if (isCtrlDown && isCanvasFocused(focusOwner)
+                        && StaticController.getEditorMode() == EditorInstrument.WEAPON_SLOTS) {
                     WeaponSlotPainter painter = StaticController.getSelectedSlotPainter();
                     if (painter != null) {
                         WeaponSlotPoint selected = painter.getSelected();
@@ -91,15 +99,18 @@ final class ViewerKeyShortcutHandler {
                             WeaponSlotClipboard.copy(List.of(selected));
                         }
                     }
+                    keyEvent.consume();
                 }
             }
             case KeyEvent.VK_V -> {
-                if (isCtrlDown && StaticController.getEditorMode() == EditorInstrument.WEAPON_SLOTS) {
+                if (isCtrlDown && isCanvasFocused(focusOwner)
+                        && StaticController.getEditorMode() == EditorInstrument.WEAPON_SLOTS) {
                     WeaponSlotPainter painter = StaticController.getSelectedSlotPainter();
                     if (painter != null && WeaponSlotClipboard.hasData()) {
                         Point2D target = StaticController.getFinalWorldCursor();
                         painter.pasteSlots(WeaponSlotClipboard.getClipboard(), target);
                     }
+                    keyEvent.consume();
                 }
             }
             case KeyEvent.VK_F6 -> EventBus.publish(new CycleWeaponFrameQueued());
@@ -145,8 +156,8 @@ final class ViewerKeyShortcutHandler {
         }
     }
 
-    private boolean isCanvasFocused(Component focusOwner) {
-        return focusOwner != null && SwingUtilities.isDescendingFrom(focusOwner, parentViewer);
+    boolean isCanvasFocused(Component focusOwner) {
+        return parentViewer != null && focusOwner != null && SwingUtilities.isDescendingFrom(focusOwner, parentViewer);
     }
 
     private void handleCanvasKeyAction(CanvasInteractionPolicy.KeyAction action) {

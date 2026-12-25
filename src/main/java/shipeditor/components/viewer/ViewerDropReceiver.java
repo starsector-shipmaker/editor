@@ -22,6 +22,7 @@ import shipeditor.representation.ship.VariantFile;
 import shipeditor.representation.weapon.WeaponEnums.WeaponType;
 import shipeditor.undo.UndoOverseer;
 import shipeditor.utility.Errors;
+import shipeditor.utility.components.ToastManager;
 import shipeditor.utility.overseers.StaticController;
 
 import javax.swing.JOptionPane;
@@ -99,6 +100,7 @@ public class ViewerDropReceiver extends DropTarget {
 
     @SuppressWarnings({"unchecked", "AccessToStaticFieldLockedOnInstance", "IfStatementWithTooManyBranches"})
     public synchronized void drop(DropTargetDropEvent dtde) {
+        boolean accepted = false;
         try {
             Transferable transferable = dtde.getTransferable();
             DataFlavor[] transferDataFlavors = transferable.getTransferDataFlavors();
@@ -111,33 +113,43 @@ public class ViewerDropReceiver extends DropTarget {
 
             if (flavorList.contains(filesFlavor)) {
                 dtde.acceptDrop(DnDConstants.ACTION_COPY);
+                accepted = true;
 
                 Iterable<File> droppedFiles = (Iterable<File>) transferable.getTransferData(filesFlavor);
                 ViewerDropReceiver.handleExternalFilesDrop(dtde, droppedFiles);
             } else if (flavorList.contains(shipFlavor)) {
                 dtde.acceptDrop(DnDConstants.ACTION_COPY);
+                accepted = true;
 
                 ShipCSVEntry shipEntry = (ShipCSVEntry) transferable.getTransferData(shipFlavor);
                 ViewerDropReceiver.handleShipEntryDrop(dtde, shipEntry);
             } else if (flavorList.contains(variantFlavor)) {
                 dtde.acceptDrop(DnDConstants.ACTION_COPY);
+                accepted = true;
 
                 VariantFile variantFile = (VariantFile) transferable.getTransferData(variantFlavor);
                 ViewerDropReceiver.handleVariantFileDrop(dtde, variantFile);
             } else if (flavorList.contains(weaponFlavor)) {
                 dtde.acceptDrop(DnDConstants.ACTION_COPY);
+                accepted = true;
 
                 WeaponCSVEntry weaponEntry = (WeaponCSVEntry) transferable.getTransferData(weaponFlavor);
                 ViewerDropReceiver.handleWeaponEntryDrop(dtde, weaponEntry);
+            } else {
+                dtde.rejectDrop();
             }
         } catch (java.awt.datatransfer.UnsupportedFlavorException | java.io.IOException | RuntimeException ex) {
-            dtde.dropComplete(false);
+            if (accepted) {
+                dtde.dropComplete(false);
+            } else {
+                dtde.rejectDrop();
+            }
             ViewerDropReceiver.finishDragToViewer();
-            log.error("Drag-and-drop to viewer failed!");
-            JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
+            log.error("Drag-and-drop to viewer failed!", ex);
+            javax.swing.SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(Errors.resolveDialogOwner(),
                     StringManager.getString("FAILED_TO_CONCLUDE_DRAG_AND_DROP_ACTION_MSG") + dtde,
                     "Drag-and-drop operation error!",
-                    JOptionPane.ERROR_MESSAGE);
+                    JOptionPane.ERROR_MESSAGE));
             Errors.printToStream(ex);
         }
         ViewerDropReceiver.finishDragToViewer();
@@ -155,13 +167,12 @@ public class ViewerDropReceiver extends DropTarget {
         }
         if (firstEligible == null) {
             log.error("Drag-and-drop sprite loading unsuccessful: requires PNG file located in game packages.");
-            JOptionPane.showMessageDialog(shipeditor.PrimaryWindow.getInstance(),
-                    StringManager.getString("FAILED_TO_LOAD_FILE_AS_SPRITE_OR_INITIAL_MSG") +
-                            " requires PNG file located in game packages.",
-                    "Drag-and-drop layer initialization unsuccessful!",
-                    JOptionPane.INFORMATION_MESSAGE);
             dtde.dropComplete(false);
             ViewerDropReceiver.finishDragToViewer();
+            ToastManager.show(
+                    StringManager.getString("FAILED_TO_LOAD_FILE_AS_SPRITE_OR_INITIAL_MSG")
+                            + " requires PNG file located in game packages.",
+                    ToastManager.ToastLevel.WARNING);
             return;
         }
         FileUtilities.createShipLayerWithSprite(firstEligible);
@@ -169,7 +180,7 @@ public class ViewerDropReceiver extends DropTarget {
         ViewerDropReceiver.finishDragToViewer();
     }
 
-    private static boolean hasModuleSlotsInActiveLayer() {
+    public static boolean hasModuleSlotsInActiveLayer() {
         boolean hasModuleSlots = false;
         if (StaticController.getActiveLayer() instanceof ShipLayer targetLayer) {
             ShipPainter shipPainter = targetLayer.getPainter();
@@ -182,15 +193,20 @@ public class ViewerDropReceiver extends DropTarget {
 
     private static void handleShipEntryDrop(DropTargetDropEvent dtde, ShipCSVEntry shipEntry) {
         try {
+            if (shipEntry == null) {
+                dtde.dropComplete(false);
+                ViewerDropReceiver.finishDragToViewer();
+                return;
+            }
             boolean hasSlots = ViewerDropReceiver.hasModuleSlotsInActiveLayer();
             boolean isModulesMode = StaticController.getEditorMode() == EditorInstrument.VARIANT_MODULES;
 
             if (isModulesMode && hasSlots) {
-                VariantFile forInstall = null;
-                if (StaticController.getActiveLayer() instanceof ShipLayer layer) {
-                    forInstall = layer.getFeaturesOverseer().getModuleVariantForInstall();
-                }
-                ViewerDropReceiver.addAsModule(dtde, forInstall);
+                log.warn("Rejected raw hull '{}' drop in VARIANT_MODULES mode; a variant file is required.", shipEntry.getID());
+                dtde.dropComplete(false);
+                ToastManager.show(
+                        "Cannot install a base hull as a module — drag a variant label from Hull Details or pick one in Variant → Modules.",
+                        ToastManager.ToastLevel.WARNING);
             } else {
                 ShipLayer shipLayer = shipEntry.loadLayerFromEntry();
                 ViewerDropReceiver.dropShipLayer(dtde, shipLayer);
@@ -241,7 +257,7 @@ public class ViewerDropReceiver extends DropTarget {
             ViewerLayer viewerLayer = StaticController.getActiveLayer();
             if (viewerLayer instanceof ShipLayer shipLayer) {
                 FeaturesOverseer featuresOverseer = shipLayer.getFeaturesOverseer();
-                if (featuresOverseer != null) {
+                if (featuresOverseer != null && variantFile != null && !variantFile.isEmpty()) {
                     featuresOverseer.addModuleToSelectedSlot(variantFile);
                     dtde.dropComplete(true);
                 } else {

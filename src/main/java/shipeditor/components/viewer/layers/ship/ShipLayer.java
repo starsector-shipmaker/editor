@@ -189,13 +189,15 @@ public class ShipLayer extends ViewerLayer {
     public void initializeHullData(HullSpecFile hullSpecFile) {
         shipeditor.undo.UndoOverseer.setPaused(true);
         try {
+            ShipPainter shipPainter = getPainter();
+            cleanupVariantsAndSkinsForReinit(shipPainter);
+
             ShipHull shipHull = this.getHull();
             if (shipHull == null) {
                 shipHull = new ShipHull();
             }
             shipHull.initialize(hullSpecFile);
             this.hull = shipHull;
-            ShipPainter shipPainter = getPainter();
             shipPainter.initFromHullSpec(hullSpecFile);
 
             this.loadedVariants.clear();
@@ -212,6 +214,26 @@ public class ShipLayer extends ViewerLayer {
             layerManager.markSaved(this, "hull");
             layerManager.markSaved(this, "variant");
             layerManager.markSaved(this, "skin");
+        }
+    }
+
+    private void cleanupVariantsAndSkinsForReinit(ShipPainter shipPainter) {
+        if (shipPainter != null && shipPainter.getActiveVariant() != null) {
+            ShipPainter.cleanupVariantInstallables(shipPainter.getActiveVariant(), true);
+        }
+        for (ShipVariant variant : this.loadedVariants.values()) {
+            ShipPainter.cleanupVariantInstallables(variant, true);
+        }
+        if (shipPainter != null) {
+            ShipSkin activeSkin = shipPainter.getActiveSkin();
+            if (activeSkin != null && !activeSkin.isBase()) {
+                activeSkin.invalidateBuiltIns();
+            }
+        }
+        for (ShipSkin skin : this.skins) {
+            if (skin != null && !skin.isBase()) {
+                skin.invalidateBuiltIns();
+            }
         }
     }
 

@@ -2,12 +2,14 @@ package shipeditor.utility.graphics;
 
 import lombok.Getter;
 import lombok.Setter;
+import shipeditor.utility.Errors;
 import shipeditor.utility.Utility;
 
 import javax.swing.JColorChooser;
 import javax.swing.JDialog;
 import javax.swing.colorchooser.AbstractColorChooserPanel;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Toolkit;
@@ -177,11 +179,15 @@ public final class ColorUtilities {
         return ColorUtilities.showColorChooser(initial);
     }
 
+    public static Color showColorChooser(Color initial) {
+        return showColorChooser(Errors.resolveDialogOwner(), initial);
+    }
+
     /**
      * This method is employed to get rid of some chooser panels and tweak cancel behaviour.
      * @return Color instance that was selected in chooser dialogue.
      */
-    public static Color showColorChooser(Color initial) {
+    public static Color showColorChooser(Component parent, Color initial) {
 
         JColorChooser chooser = new JColorChooser(initial);
         AbstractColorChooserPanel[] chooserPanels = chooser.getChooserPanels();
@@ -214,7 +220,8 @@ public final class ColorUtilities {
                 window.dispose();
             }
         }
-        JDialog dialog = JColorChooser.createDialog(null, "Choose Background",
+        Component effectiveParent = parent != null ? parent : Errors.resolveDialogOwner();
+        JDialog dialog = JColorChooser.createDialog(effectiveParent, "Choose Background",
                 true, chooser, colorTracker, e -> colorTracker.setColor(initial));
         dialog.addComponentListener(new DisposeChooserOnClose());
         dialog.setVisible(true);

@@ -20,28 +20,29 @@ architecture_and_coding_conventions:
     package: "shipeditor.communication"
     rules:
       - "The application relies heavily on an Event Bus system for loose coupling between components."
-      - "Do not pass hard references between distinct UI components or controllers where possible. Instead, fire events and have listeners subscribe via `EventBus.subscribe(lifecycleParent, listener)` or the typed overload `EventBus.subscribe(lifecycleParent, Class<T>, Consumer<T>)`."
+      - "Do not pass hard references between distinct UI components or controllers where possible. Instead, fire events and have listeners subscribe via `EventBus.subscribe(lifecycleParent, listener)`, `EventBus.subscribe(lifecycleParent, Class<T>, Consumer<T>)`, or the preferred stateless `BiConsumer<P, T>` overload `EventBus.subscribe(lifecycleParent, Class<T>, ClassName::handler)` so weak-parent closures do not retain strong `this` references."
       - "Always implement proper listener cleanup (`EventBus.unsubscribeByParent(this)` or `EventBus.unsubscribe(listener)`) to avoid memory leaks on layer removal or object destruction."
   layer_system:
     package: "shipeditor.components"
     rules:
       - "Support for simultaneous viewing and editing of multiple ship entities using Layers."
-      - "UI features interacting with the data must account for the currently active layer."
+      - "UI features interacting with the data must account for the currently active layer, and clean up displaced/uninstalled features via `InstalledFeature.cleanupForRemoval()`."
       - "Ensure custom graphics operations utilize AffineTransform correctly to preserve interactions during layer rotation, zooming, or scaling."
   data_model_and_parsing:
     package: "shipeditor.representation & parsing"
     rules:
       - "All JSON/CSV data wrappers are encapsulated in representations."
-      - "Handle unconventional JSON structures specific to Starsector gracefully, preserving unrecognized custom mod JSON properties via `@JsonAnyGetter`/`@JsonAnySetter` and `SaveActionUtilities.mergeUnrecognizedProperties()`."
+      - "Handle unconventional JSON structures specific to Starsector gracefully, preserving unrecognized custom mod JSON properties via `@JsonAnyGetter`/`@JsonAnySetter` and `SaveActionUtilities.mergeUnrecognizedProperties()`, and use `SaveCoordinator` validation (`PENDING_COMMITTERS`, `INVALID_FIELD_PROPERTY`) alongside `SaveProjectileAction` and `SaveStyleAction`."
       - "Do not hardcode absolute paths; use the Data walker which supports symlinks and game packages."
       - "CSV Editing & Serialization: When modifying Starsector CSV files via Jackson, never overwrite files using standard serializations as this can corrupt Starsector's formatting (like unnecessarily quoting comments). Always cache the raw parsed data maps alongside the original `CsvSchema` in `GameDataRepository` during loading. Upon saving, apply a custom Jackson module with `JsonSerializer<Map<?, ?>>` that bypasses default Jackson behaviors to reconstruct the exact raw structure, rebuilding the schema with `setUseHeader(true)`."
   undo_redo:
     package: "shipeditor.undo"
     rules:
-      - "User actions that modify the project state must be encapsulated as edits to plug into the global Undo/Redo system."
+      - "User actions that modify the project state (including standalone projectile and style properties via `PropertyValueEdit<T>`) must be encapsulated as edits to plug into the global Undo/Redo system, with continuous drag edits finalized via `EditDispatch.finishActiveContinuousEdit()` in `UndoOverseer.finishAllEdits()`."
   threading_and_ui:
     rules:
-      - "Since the app is built on Swing, all UI modifications must occur on the Event Dispatch Thread (EDT). Use SwingUtilities.invokeLater() when needed."
+      - "Since the app is built on Swing, all UI modifications and dialogs (`Errors.resolveDialogOwner()`, `SpriteLoader`) must occur on the Event Dispatch Thread (EDT); background tree/QA/icon workers precompute metadata/icons asynchronously (`buildTreeNodesBackground`, `preloadIconAsync`, `JsonSpecLoader` `showPopups = false`) without performing blocking DB/disk I/O in cell renderers."
+      - "All theme colors, semantic accents, weapon badges, and striped lists must remain WCAG AA readable across `FlatDarkLaf` and `FlatLightLaf` via `Themes` contrast utilities and `WeaponType.getUiTextColor()`, preserve custom renderers in `SortableList`/`SortableTree` across `updateUI()`, return non-zero scroll increments in `TextScrollPanel`, and honor AWT DnD accept/reject/complete contracts."
       - "Graphic repaints are heavily optimized (using a timed repaint technique). Do not indiscriminately call .repaint() on large panels unnecessarily to prevent performance drops."
       - "Swing Silent NPEs: Uncaught exceptions (like NullPointerExceptions) that occur within Swing painting or rendering methods (e.g. `DefaultTreeCellRenderer` calling `toString()`) will be caught by the EDT, causing Swing to silently abort rendering that specific component. This results in completely blank/empty UI panels without crashing the application. Always register a global `Thread.setDefaultUncaughtExceptionHandler` to log these effectively."
 

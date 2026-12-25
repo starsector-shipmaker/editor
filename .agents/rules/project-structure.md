@@ -11,6 +11,8 @@ structure:
   main:
     resources: "src/main/resources"
     packages:
+      root:
+        - "shipeditor"
       communication:
         - "shipeditor.communication"
         - "shipeditor.communication.events"
@@ -111,24 +113,30 @@ structure:
       components:
         - "shipeditor.components.datafiles.trees"
         - "shipeditor.components.dialogs"
+        - "shipeditor.components.instrument.weapon"
+        - "shipeditor.components.viewer.control"
         - "shipeditor.components.viewer.layers"
+        - "shipeditor.components.viewer.layers.ship"
       parsing:
         - "shipeditor.parsing"
         - "shipeditor.parsing.loading"
+        - "shipeditor.parsing.saving"
         - "shipeditor.parsing.serialize"
       persistence:
         - "shipeditor.persistence"
         - "shipeditor.persistence.database"
       representation:
         - "shipeditor.representation"
-      ui:
-        - "shipeditor.ui"
       undo:
         - "shipeditor.undo"
       utility:
         - "shipeditor.utility"
+        - "shipeditor.utility.components.containers"
+        - "shipeditor.utility.components.containers.trees"
         - "shipeditor.utility.components.dialog"
         - "shipeditor.utility.components.widgets"
         - "shipeditor.utility.graphics"
+        - "shipeditor.utility.overseers"
         - "shipeditor.utility.text"
+        - "shipeditor.utility.themes"
 ```

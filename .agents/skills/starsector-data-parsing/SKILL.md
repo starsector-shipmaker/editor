@@ -31,8 +31,9 @@ This skill teaches agents how Starsector data files work and how the editor pars
 ## .skin File Format
 - JSON overriding hull properties: sprite, weapon slot overrides, engine style overrides
 
-## Serialization Pipeline
+## Serialization & Loading Pipeline
 - Jackson ObjectMapper with custom serializers/deserializers.
+- **Batch Worker Loading (`showPopups`)**: `JsonSpecLoader` provides `showPopups` overloads (`loadHullFile(file, false)`, `loadSkinFile(file, false)`, `loadWeaponFile(file, false)`) so off-EDT scanners (`HullQAReportDialog`, `WeaponQAReportDialog`, `ShowcaseGenerator`) can parse game data without queuing modal error dialogs onto the EDT. Interactive loaders marshal errors onto the EDT via `Errors` / `SpriteLoader` with `Errors.resolveDialogOwner()`.
 - **Non-Destructive Custom JSON Property Preservation**: `HullSpecFile`, `VariantFile`, `SkinSpecFile`, `WeaponSpecFile`, and `ProjectileSpecFile` use `@JsonAnyGetter` and `@JsonAnySetter` (`unrecognizedProperties` map) paired with `SaveActionUtilities.mergeUnrecognizedProperties()` during save actions (`SaveHullAction`, `SaveVariantAction`, `SaveWeaponAction`, `SaveProjectileAction`) so unrecognized third-party mod JSON fields on disk are preserved across saves.
 - **`JsonProcessor` Escaped Quote & Comment Handling**: `JsonProcessor.straightenMalformed()` tracks backslash escapes (`\"`) inside string literals so `#`, `//`, or `;` characters inside strings are not corrupted, while stripping `#` and `//` / `/* ... */` comments outside strings.
 - **Robust Parsing**: Deserializers like `CustomDeserializers.java` (e.g., `Point2DArrayDeserializer`, `ModulesDeserializer`, `ColorArrayRGBADeserializer`) must always use strict `try-catch` blocks, null/bounds checks, and `log.error` to prevent crashes on malformed JSON nodes.
@@ -41,6 +42,7 @@ This skill teaches agents how Starsector data files work and how the editor pars
 - `SaveHullAction.transformSlotsFromBays()`: converts LaunchBay port positions using `SHIP_CENTER` coordinate mode.
 - `SaveHullAction` single-port duplication fix: `if (locations.length == 1) { locations = new Point2D.Double[]{locations[0], locations[0]}; }`
 - **Cascading Module Variant Saves**: `SaveVariantAction.saveVariant()` checks `LayerManager.isVariantDirty()` across all fitted module variants (`variant.getFittedModules()`) and prompts the user to save dirty module variants before saving the parent variant.
+- **Standalone Projectiles, Styles & Validation**: `SaveProjectileAction.saveProjectileSpec()` and `SaveStyleAction.saveDirtyStyles()` persist standalone `.proj` and `HullStyle`/`EngineStyle` (`hull_styles.json`/`engine_styles.json`) color edits edited in tree/style panels (tracked via `PropertyValueEdit` and `LayerManager`). `SaveCoordinator` runs `commitFocusedEditor()` / `commitPendingCommitters()` and aborts saves cleanly when `SaveCoordinator.INVALID_FIELD_PROPERTY` is set.
 - **CSV Loading & Saving**: `GameDataRepository` filters out blank/comment CSV rows on load and flattens package entries via `flattenPackageEntries()`. `SaveCSVAction` and `CSVIDSyncHandler` use UTF-8 BOM-aware row ID lookup (`findRowId()`, `findRowIdKey()`) and atomic file replacement on save.
 
 ## Coordinate System

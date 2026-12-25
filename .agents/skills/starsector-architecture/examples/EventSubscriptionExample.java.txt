@@ -14,14 +14,22 @@ public class EventSubscriptionExample {
     }
 
     public void registerListeners() {
-        // Typed lifecycle-bound subscription. Automatically cleaned up when the parent is GC'd.
+        // Preferred stateless BiConsumer subscription: receives parent as first arg, avoiding strong `this` capture.
+        EventBus.subscribe(this, LayerWasSelected.class, EventSubscriptionExample::onLayerSelected);
+
+        // Typed lifecycle-bound subscription. Automatically cleaned up when parentComponent is GC'd.
         EventBus.subscribe(parentComponent, LayerWasSelected.class, event -> {
             handleLayerSelected(event.selected());
         });
     }
 
     public void unregisterListeners() {
+        EventBus.unsubscribeByParent(this);
         EventBus.unsubscribeByParent(parentComponent);
+    }
+
+    private void onLayerSelected(LayerWasSelected event) {
+        handleLayerSelected(event.selected());
     }
 
     private void handleLayerSelected(ViewerLayer selected) {

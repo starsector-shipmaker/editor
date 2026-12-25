@@ -15,8 +15,9 @@
 
 ## Build & Test
 - **CRITICAL BUILD RULE:** Always use `mvn package -DskipTests` instead of `mvn compile` for builds and verification to ensure complete shader/dependency packaging and Checkstyle validation.
-- `mvn test` - Run full test suite
-- `mvn package -DskipTests` - Create release JAR
+- `mvn test -DskipTests=false` - Run full JUnit 5 + jqwik test suite (`<skipTests>true</skipTests>` is set in `pom.xml` by default)
+- `mvn spotbugs:check` - Run SpotBugs static analysis verification
+- `mvn package -DskipTests` - Create release shaded JAR (`ship_editor.jar`)
 
 ## GitHub Operations
 - Use `gh` CLI for GitHub interactions.
@@ -24,14 +25,21 @@
 - If auth fails, use `env -u GITHUB_TOKEN git push`.
 
 ## Architecture Quick Reference
-- **EventBus**: Used for decoupled communication between components (`EventBus.subscribe(lifecycleParent, listener)` or typed `EventBus.subscribe(lifecycleParent, Class<T>, Consumer<T>)`; clean up via `EventBus.unsubscribeByParent(parent)`).
-- **Undo/Redo**: Handled via `EditDispatch`. `BoundsListEdit` unifies bounds sorting/replacement in `PointEdits`. `Edit.getTargetEntity()` tracks dirty state for module variants in `UndoOverseer` and `LayerManager.isVariantDirty()`.
+- **EventBus**: Used for decoupled communication between components (`EventBus.subscribe(lifecycleParent, listener)`, `EventBus.subscribe(lifecycleParent, Class<T>, Consumer<T>)`, or the preferred stateless `BiConsumer<P, T>` overload `EventBus.subscribe(lifecycleParent, Class<T>, ClassName::handler)` backed by `StatelessParentListener` + `WeakReference`; `publish()` auto-marshals onto the Swing EDT; clean up via `EventBus.unsubscribeByParent(parent)`).
+- **Undo/Redo**: Handled via `EditDispatch`. `BoundsListEdit` unifies bounds sorting/replacement in `PointEdits`, `PropertyValueEdit<T>` handles undoable standalone projectile (`EditCategory.PROJECTILE`) and style (`EditCategory.STYLE`) property edits, and `UndoOverseer.finishAllEdits()` calls `EditDispatch.finishActiveContinuousEdit()` to commit active continuous drag edits. `Edit.getTargetEntity()` and `LayerManager` track dirty variants, skins, standalone projectiles, and styles for `PrimaryWindow.confirmExit()` and `SaveCoordinator.saveAllLayers()`.
 - **Coordinate transforms**: `rotatePointByCenter` (load) ↔ `SHIP_CENTER` mode (save).
-- **Initialization & Saving**:
-  - `ShipPainterInitialization` loads hull data; `SaveHullAction`, `SaveVariantAction`, `SaveWeaponAction`, and `SaveProjectileAction` serialize spec files back to disk.
+- **Initialization, Validation & Saving**:
+  - `ShipPainterInitialization` loads hull data; `ShipPainter.getAllLoadedInstallables()` collects an identity set across variants/skins/runtime/built-in modules for `InstalledFeature.cleanupForRemoval()` teardown (skipping `isContainedInBuiltIns()` shared features when replacing the active variant).
+  - `SaveHullAction`, `SaveVariantAction`, `SaveWeaponAction`, `SaveProjectileAction`, and `SaveStyleAction` serialize spec files back to disk; `SaveCoordinator` enforces `PENDING_COMMITTERS`, `SKIP_COMMIT_PROPERTY`, and `INVALID_FIELD_PROPERTY` validation before saving (`WeaponFirePanelUtilities` inline FlatLaf `"JComponent.outline" = "error"` feedback).
+  - `AbstractSkinOverridesPanel` wires staged committers (`*` indicator) and `SkinSlotOverridesPanel` uses `WeaponSlotPoint.getBaseAngle()`/`getBaseArc()`.
+  - `JsonSpecLoader` provides `showPopups = false` overloads for background worker scanners (`HullQAReportDialog`, `WeaponQAReportDialog`, `ShowcaseGenerator`); `Errors.resolveDialogOwner()` and EDT marshaling prevent off-EDT/null-owner modal dialogs.
   - `SaveActionUtilities.mergeUnrecognizedProperties()` and `@JsonAnyGetter`/`@JsonAnySetter` on spec files preserve unrecognized custom third-party mod JSON properties non-destructively.
   - `SaveVariantAction` performs cascading save detection for dirty fitted module variants, and `WeaponSlotContextMenu` / `LayerManager` support editing or forking module variants directly in tabs.
   - `SaveCSVAction` and `CSVIDSyncHandler` provide UTF-8 BOM-aware row ID lookup (`findRowId`, `findRowIdKey`) and atomic CSV saving.
+- **Themes, Off-EDT Tree Loading & UI Containers**:
+  - `Themes` provides WCAG AA contrast helpers (`ensureReadableForeground`, `contrastRatio`), non-compounding `setupColors()`, semantic foregrounds, and `WeaponType.getUiTextColor(Color)`.
+  - `WeaponCSVEntry`, `HullmodCSVEntry`, and `WingCSVEntry` load specs/icons safely via `volatile` + `specLoadLock` / `preloadIconAsync()` / `preloadEntryNameAsync()`; `WeaponsTreePanel`, `HullsTreePanel`, and `WingsTreePanel` precompute tree metadata off-EDT in `buildTreeNodesBackground()`, and `ComponentUtilities.createIconFromColor()` / `InstalledFeatureCellRenderer` cache scaled icons.
+  - `TextScrollPanel` returns non-zero scrollable unit/block increments; `SortableList` and `SortableTree` preserve custom renderers across `updateUI()`; `SortableList`, `SortableTabbedPane`, and `ViewerDropReceiver` enforce AWT DnD `acceptDrop`/`rejectDrop`/`dropComplete` contracts and reject raw hull drops in `VARIANT_MODULES` mode cleanly; `ViewerKeyShortcutHandler` gates `VK_BACK_SPACE`/`Ctrl+C`/`Ctrl+V` on `isCanvasFocused()`.
 - **Shared UI & Graphics Abstractions**:
   - `AbstractCenterPanel` (shared base for `CollisionPanel` and `ShieldPanel`), `AbstractSkinOverridesPanel`, `AbstractWingListPane`, `AbstractHullmodsListPane`, `AbstractQAReportDialog`, and `DialogHelper`.
   - `PolygonSimplifier` (Douglas-Peucker decimation) and `SpriteContourTracer` (Moore-Neighbor boundary tracing with Jacob's stopping criterion), delegated to by `CollisionHullGenerator` and `SpriteOutlineTracer`.

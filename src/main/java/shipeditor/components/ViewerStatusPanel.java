@@ -49,8 +49,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.awt.GridBagConstraints;
-import java.awt.GridBagLayout;
+import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.awt.event.*;
 import java.awt.geom.Point2D;
@@ -81,7 +80,7 @@ final class ViewerStatusPanel extends JPanel {
     private boolean cursorNeedsUpdate;
 
     ViewerStatusPanel(LayerViewer viewable) {
-        this.setLayout(new BorderLayout());
+        this.setLayout(new BorderLayout(12, 0));
 
         this.viewer = viewable;
         this.leftsideContainer = createLeftsidePanel();
@@ -94,27 +93,16 @@ final class ViewerStatusPanel extends JPanel {
 
         this.add(leftsideContainer, BorderLayout.LINE_START);
 
-        JPanel rightPanel = new JPanel(new GridBagLayout());
+        JPanel centerProgress = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
+        centerProgress.setOpaque(false);
+        centerProgress.add(new ProgressBarPanel());
+        this.add(centerProgress, BorderLayout.CENTER);
 
-        GridBagConstraints gbcRight = new GridBagConstraints();
-        gbcRight.gridx = 0;
-        gbcRight.gridy = 0;
-        gbcRight.weightx = 1;
-        gbcRight.ipadx = 80;
-        gbcRight.insets = new Insets(0, 0, 0, 10);
-        gbcRight.anchor = GridBagConstraints.LINE_END;
-
-        ProgressBarPanel progressBarContainer = new ProgressBarPanel();
-        rightPanel.add(progressBarContainer, gbcRight);
-
-        gbcRight.gridx = 1;
-        gbcRight.weightx = 0;
-        gbcRight.ipadx = 0;
-
-        rightPanel.add(ViewerStatusPanel.createMirrorModePanel(), gbcRight);
-
-        this.add(rightPanel, BorderLayout.CENTER);
-        this.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, Themes.getBorderColor()));
+        this.add(ViewerStatusPanel.createMirrorModePanel(), BorderLayout.LINE_END);
+        this.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Themes.getBorderColor()),
+                BorderFactory.createEmptyBorder(3, 8, 3, 8)
+        ));
 
         Timer cursorUpdateTimer = new Timer(16, e -> {
             if (cursorNeedsUpdate) {
@@ -160,18 +148,11 @@ final class ViewerStatusPanel extends JPanel {
         mirrorModeCheckbox.setToolTipText(StringManager.getString("SPACEBAR_TO_TOGGLE"));
 
         int margin = 6;
-
         container.add(mirrorModeCheckbox);
-        container.add(Box.createRigidArea(new Dimension(margin,0)));
-        JSeparator separator = new JSeparator(SwingConstants.VERTICAL);
-        separator.setPreferredSize(new Dimension(2, 24));
-        separator.setForeground(Themes.getBorderColor());
-        container.add(separator);
-        container.add(Box.createRigidArea(new Dimension(margin,0)));
+        container.add(Box.createRigidArea(new Dimension(margin, 0)));
         container.add(toleranceLabel);
-        container.add(Box.createRigidArea(new Dimension(margin,0)));
+        container.add(Box.createRigidArea(new Dimension(margin, 0)));
         container.add(linkageSpinner);
-        container.add(Box.createRigidArea(new Dimension(margin,0)));
 
         linkageSpinner.addChangeListener(e -> {
             int current = (Integer) linkageSpinnerModel.getValue();
@@ -185,7 +166,6 @@ final class ViewerStatusPanel extends JPanel {
     private JPanel createLeftsidePanel() {
         leftsideContainer = new JPanel();
         leftsideContainer.setLayout(new BoxLayout(leftsideContainer, BoxLayout.LINE_AXIS));
-        leftsideContainer.add(Box.createRigidArea(new Dimension(5, 0)));
 
         dimensions = new JLabel("", SwingConstants.TRAILING);
         dimensions.setToolTipText(StringManager.getString("WIDTH_HEIGHT_OF_ACTIVE_LAYER"));
@@ -196,7 +176,7 @@ final class ViewerStatusPanel extends JPanel {
         cursorCoords = new JButton();
         cursorCoords.setHorizontalAlignment(SwingConstants.TRAILING);
         cursorCoords.setFocusable(true);
-        Insets coordsInsets = new Insets(2, 6, 2, 7);
+        Insets coordsInsets = new Insets(1, 6, 1, 6);
         cursorCoords.setBorder(new FlatLineBorder(coordsInsets, Themes.getBorderColor()));
         cursorCoords.setToolTipText("Choose coordinate system");
         cursorCoords.getAccessibleContext().setAccessibleName("Choose coordinate system");
@@ -209,7 +189,7 @@ final class ViewerStatusPanel extends JPanel {
 
         this.addZoomWidget();
 
-        this.addSeparator();
+        leftsideContainer.add(Box.createRigidArea(new Dimension(10, 0)));
 
         JLabel rotationLabel = new JLabel(StringManager.getString("ROTATION"), SwingConstants.TRAILING);
 
@@ -398,9 +378,8 @@ final class ViewerStatusPanel extends JPanel {
             dimensions.setText(StringManager.getString("SIZE") + sprite.getWidth() + " × " + sprite.getHeight());
             log.trace("Layer selected: sprite dimensions loaded.");
         } else {
-            dimensions.setText(StringManager.getString("SIZE_SPRITE_NOT_LOADED"));
+            dimensions.setText("No layer");
         }
-
     }
 
     private void updateCursorCoordsLabel() {

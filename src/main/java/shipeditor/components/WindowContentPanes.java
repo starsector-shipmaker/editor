@@ -46,9 +46,10 @@ public final class WindowContentPanes {
         }
         ViewerLayersPanel layersPanel = new ViewerLayersPanel(shipView.getLayerManager());
 
-        javax.swing.JPanel topContainer = new javax.swing.JPanel();
-        topContainer.setLayout(new BorderLayout());
-        
+        javax.swing.JPanel topContainer = new javax.swing.JPanel(new BorderLayout());
+        topContainer.setBorder(javax.swing.BorderFactory.createMatteBorder(
+                0, 0, 1, 0, shipeditor.utility.themes.Themes.getBorderColor()));
+
         shipeditor.menubar.MainToolBar mainToolBar = new shipeditor.menubar.MainToolBar();
         topContainer.add(mainToolBar, BorderLayout.PAGE_START);
         topContainer.add(layersPanel, BorderLayout.CENTER);

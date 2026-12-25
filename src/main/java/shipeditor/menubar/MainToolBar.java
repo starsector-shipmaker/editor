@@ -31,17 +31,15 @@ public class MainToolBar extends JToolBar {
     public MainToolBar() {
         super();
         this.setFloatable(false);
+        this.setBorder(javax.swing.BorderFactory.createEmptyBorder(2, 6, 2, 6));
         this.initUI();
     }
 
     private void initUI() {
-        // --- FILE ACTIONS ---
+        // --- FILE & HISTORY ---
         this.add(createToolbarButton(BoxiconsRegular.SAVE, "SAVE_ACTIVE_LAYER_CTRL_S",
                 e -> shipeditor.parsing.saving.SaveCoordinator.saveActiveLayer()));
 
-        this.addSeparator();
-
-        // --- HISTORY ---
         JButton undoButton = new JButton();
         undoButton.setAction(UndoOverseer.getUndoAction());
         undoButton.setHideActionText(true);
@@ -61,7 +59,7 @@ public class MainToolBar extends JToolBar {
         // --- LAYER MANAGEMENT ---
         this.add(createToolbarButton(BoxiconsRegular.ROCKET, "CREATE_NEW_SHIP_LAYER_CTRL_N",
                 event -> EventBus.publish(new ShipLayerCreationQueued())));
-        
+
         this.add(createToolbarButton(BoxiconsRegular.CROSSHAIR, "CREATE_NEW_WEAPON_LAYER_CTRL_SHIFT_N",
                 event -> EventBus.publish(new WeaponLayerCreationQueued())));
 
@@ -90,6 +88,8 @@ public class MainToolBar extends JToolBar {
         snapButton.setToolTipText(StringManager.getString("TOGGLE_CURSOR_SNAPPING"));
         snapButton.setSelected(true);
         snapButton.setFocusPainted(false);
+        snapButton.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        snapButton.putClientProperty("JButton.buttonType", "toolBarButton");
         snapButton.addActionListener(e -> EventBus.publish(new CursorSnappingToggled(snapButton.isSelected())));
         EventBus.subscribe(this, event -> {
             if (event instanceof CursorSnappingToggled checked) {
@@ -103,19 +103,13 @@ public class MainToolBar extends JToolBar {
 
         this.addSeparator();
 
-        // --- UTILITY ---
+        // --- DATA & SETTINGS ---
         this.add(createToolbarButton(BoxiconsRegular.REFRESH, "RELOAD_GAME_DATA_F5",
                 event -> FileLoading.loadGameData()));
-        
-        this.addSeparator();
-        
-        JButton combinedFiltersBtn = new JButton();
-        this.styleToolbarButton(combinedFiltersBtn, BoxiconsRegular.FILTER);
-        combinedFiltersBtn.setToolTipText(StringManager.getString("DATA_FILTERS"));
+
+        JButton combinedFiltersBtn = createToolbarButton(BoxiconsRegular.FILTER, "DATA_FILTERS", null);
         combinedFiltersBtn.addActionListener(e -> shipeditor.components.datafiles.trees.FilterDialogs.showCombinedFilters(combinedFiltersBtn));
         this.add(combinedFiltersBtn);
-
-        this.addSeparator();
 
         this.add(createToolbarButton(BoxiconsRegular.COG, "PREFERENCES_CTRL", event -> {
             PreferencesDialog dialog = new PreferencesDialog(shipeditor.PrimaryWindow.getInstance());
@@ -127,7 +121,9 @@ public class MainToolBar extends JToolBar {
         JButton button = new JButton();
         this.styleToolbarButton(button, icon);
         button.setToolTipText(StringManager.getString(tooltipKey));
-        button.addActionListener(action);
+        if (action != null) {
+            button.addActionListener(action);
+        }
         return button;
     }
 

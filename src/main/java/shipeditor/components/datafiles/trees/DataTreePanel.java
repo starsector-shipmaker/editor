@@ -12,7 +12,6 @@ import shipeditor.components.viewer.layers.ship.ShipLayer;
 import shipeditor.components.viewer.layers.ship.ShipPainter;
 import shipeditor.persistence.GameDataPackage;
 import shipeditor.persistence.SettingsManager;
-import shipeditor.utility.components.ComponentUtilities;
 import shipeditor.utility.overseers.StaticController;
 import shipeditor.utility.themes.Themes;
 
@@ -24,9 +23,12 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTree;
+import javax.swing.SwingConstants;
 import javax.swing.ToolTipManager;
 import javax.swing.tree.*;
+import shipeditor.utility.components.UIConstants;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -161,45 +163,77 @@ public abstract class DataTreePanel extends JPanel {
     @Getter
     private JPanel leftInfoPanel;
 
+    private JPanel csvInfoPanel;
+
+    protected boolean supportsCsvDataPanel() {
+        return false;
+    }
+
+    private static JLabel createEmptyInfoLabel() {
+        JLabel empty = new JLabel(StringManager.getString("NO_ENTRY_SELECTED"));
+        empty.setBorder(BorderFactory.createEmptyBorder(6, 8, 6, 8));
+        return empty;
+    }
+
     void resetInfoPanel() {
         if (leftInfoPanel != null) {
             leftInfoPanel.removeAll();
-            leftInfoPanel.add(new JLabel(StringManager.getString("NO_ENTRY_SELECTED")));
+            leftInfoPanel.setLayout(new BorderLayout());
+            leftInfoPanel.add(createEmptyInfoLabel(), BorderLayout.NORTH);
             leftInfoPanel.revalidate();
             leftInfoPanel.repaint();
         }
-        JPanel consolePanel = getConsolePanel();
-        consolePanel.removeAll();
-        consolePanel.add(new JLabel(StringManager.getString("NO_ENTRY_SELECTED")));
-        consolePanel.revalidate();
-        consolePanel.repaint();
+        if (csvInfoPanel != null) {
+            csvInfoPanel.removeAll();
+            csvInfoPanel.add(createEmptyInfoLabel(), BorderLayout.NORTH);
+            csvInfoPanel.revalidate();
+            csvInfoPanel.repaint();
+        }
     }
 
     public JPanel getConsolePanel() {
-        return shipeditor.components.datafiles.trees.InfoConsolePanel.getInstance().getContentPanel();
+        if (csvInfoPanel == null) {
+            csvInfoPanel = new JPanel(new BorderLayout());
+        }
+        return csvInfoPanel;
     }
 
     public javax.swing.JComponent createContentSplitter(String rootName) {
         JPanel treeContainer = this.createTreePanel(rootName);
-        treeContainer.setMinimumSize(new Dimension(120, 100));
+        treeContainer.setMinimumSize(new Dimension(120, 140));
 
         leftInfoPanel = new shipeditor.utility.components.containers.TextScrollPanel(new BorderLayout());
-        leftInfoPanel.add(new JLabel(StringManager.getString("NO_ENTRY_SELECTED")), BorderLayout.NORTH);
-        
+        leftInfoPanel.add(createEmptyInfoLabel(), BorderLayout.NORTH);
+
         JScrollPane leftInfoScroll = new JScrollPane(leftInfoPanel);
         leftInfoScroll.setBorder(null);
-        leftInfoScroll.setMinimumSize(new Dimension(120, 100));
+        leftInfoScroll.getVerticalScrollBar().setUnitIncrement(16);
+        leftInfoScroll.setMinimumSize(new Dimension(120, 120));
 
-        JSplitPane treeSplitter = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+        csvInfoPanel = new JPanel(new BorderLayout());
+        csvInfoPanel.add(createEmptyInfoLabel(), BorderLayout.NORTH);
+
+        JComponent detailsComponent = leftInfoScroll;
+        if (supportsCsvDataPanel()) {
+            JTabbedPane detailsTabs = new JTabbedPane(SwingConstants.TOP);
+            detailsTabs.putClientProperty("JTabbedPane.tabType", "underline");
+            detailsTabs.putClientProperty("JTabbedPane.tabHeight", 26);
+            detailsTabs.putClientProperty("JTabbedPane.tabWidthMode", "compact");
+            detailsTabs.putClientProperty("JTabbedPane.hasFullBorder", false);
+            detailsTabs.addTab("Overview", leftInfoScroll);
+            detailsTabs.addTab("CSV Data", csvInfoPanel);
+            detailsTabs.setMinimumSize(new Dimension(120, 140));
+            detailsComponent = detailsTabs;
+        }
+
+        JSplitPane treeSplitter = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
+        treeSplitter.setBorder(UIConstants.EMPTY_BORDER);
         treeSplitter.setOneTouchExpandable(true);
-        treeSplitter.setResizeWeight(0.6f);
-        treeSplitter.setLeftComponent(treeContainer);
-        treeSplitter.setRightComponent(leftInfoScroll);
+        treeSplitter.setContinuousLayout(true);
+        treeSplitter.setResizeWeight(0.55);
+        treeSplitter.setTopComponent(treeContainer);
+        treeSplitter.setBottomComponent(detailsComponent);
         return treeSplitter;
-    }
-
-    protected float getSplitterResizeWeight() {
-        return 0.4f;
     }
 
     private JPanel createTreePanel(String rootName) {
@@ -425,9 +459,7 @@ public abstract class DataTreePanel extends JPanel {
         tableContainer.setAlignmentY(java.awt.Component.TOP_ALIGNMENT);
 
         JPanel buttonsContainer = DataTreeTableBuilder.createTableButtons(entry);
-
-        ComponentUtilities.outfitPanelWithTitle(buttonsContainer,
-                new Insets(1, 0, 0, 0), "CSV Data");
+        buttonsContainer.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
 
         tableContainer.add(component, BorderLayout.CENTER);
         tableContainer.add(buttonsContainer, BorderLayout.PAGE_START);

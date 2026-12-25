@@ -21,6 +21,7 @@ import java.awt.Dimension;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import shipeditor.communication.events.components.ComponentEvents.InstrumentSplitterResized;
+import shipeditor.utility.components.UIConstants;
 
 /**
  * Main editor container.
@@ -46,6 +47,7 @@ final class TripleSplitContainer extends JSplitPane {
         super(JSplitPane.HORIZONTAL_SPLIT);
         this.setOneTouchExpandable(true);
         this.setContinuousLayout(true);
+        this.setBorder(UIConstants.EMPTY_BORDER);
         this.initEventListeners();
     }
 
@@ -132,10 +134,11 @@ final class TripleSplitContainer extends JSplitPane {
         this.projectileInstrumentsPane = new ProjectileInstrumentsPane();
 
         GameDataPanel gameDataPanel = new GameDataPanel();
-        gameDataPanel.setMinimumSize(new Dimension(150, 100));
-        gameDataPanel.setPreferredSize(new Dimension(350, 600));
+        gameDataPanel.setMinimumSize(new Dimension(180, 100));
+        gameDataPanel.setPreferredSize(new Dimension(320, 600));
 
         secondaryLevel = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+        secondaryLevel.setBorder(UIConstants.EMPTY_BORDER);
         secondaryLevel.setOneTouchExpandable(true);
         secondaryLevel.setContinuousLayout(true);
         secondaryLevel.setResizeWeight(1.0); // Canvas gets all the resize
@@ -143,15 +146,7 @@ final class TripleSplitContainer extends JSplitPane {
         Component viewerComponent = (Component) shipView;
         viewerComponent.setMinimumSize(new Dimension(150, 100));
 
-        JSplitPane centerVerticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT);
-        centerVerticalSplit.setTopComponent(viewerComponent);
-        centerVerticalSplit.setBottomComponent(shipeditor.components.datafiles.trees.InfoConsolePanel.getInstance());
-        centerVerticalSplit.setResizeWeight(0.85);
-        centerVerticalSplit.setOneTouchExpandable(true);
-        centerVerticalSplit.setContinuousLayout(true);
-        centerVerticalSplit.setBorder(null);
-
-        secondaryLevel.setLeftComponent(centerVerticalSplit);
+        secondaryLevel.setLeftComponent(viewerComponent);
         secondaryLevel.setRightComponent(shipInstrumentsPane);
 
         // Track divider movement to update targetWidth of instruments pane
@@ -178,7 +173,7 @@ final class TripleSplitContainer extends JSplitPane {
         this.setLeftComponent(gameDataPanel);
         this.setRightComponent(secondaryLevel);
         this.setResizeWeight(0.0); // Sidebar stays same size, right level gets all resize
-        this.setDividerLocation(350);
+        this.setDividerLocation(320);
     }
 
 }

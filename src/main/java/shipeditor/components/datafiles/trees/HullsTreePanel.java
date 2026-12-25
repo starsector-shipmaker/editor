@@ -40,6 +40,11 @@ public class HullsTreePanel extends DataTreePanel {
         super("Hull file packages");
     }
 
+    @Override
+    protected boolean supportsCsvDataPanel() {
+        return true;
+    }
+
     @SuppressWarnings("ChainOfInstanceofChecks")
     @Override
     protected String getTooltipForEntry(Object entry) {

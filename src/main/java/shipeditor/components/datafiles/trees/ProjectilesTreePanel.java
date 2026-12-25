@@ -182,12 +182,6 @@ public class ProjectilesTreePanel extends DataTreePanel {
     }
 
     private void updateEntryPanel(ProjectileSpecFile spec) {
-        JPanel consolePanel = getConsolePanel();
-        consolePanel.removeAll();
-        consolePanel.add(new javax.swing.JLabel("No CSV data for projectiles."));
-        consolePanel.revalidate();
-        consolePanel.repaint();
-
         JPanel infoPanel = getLeftInfoPanel();
         infoPanel.removeAll();
         infoPanel.setLayout(new javax.swing.BoxLayout(infoPanel, javax.swing.BoxLayout.Y_AXIS));

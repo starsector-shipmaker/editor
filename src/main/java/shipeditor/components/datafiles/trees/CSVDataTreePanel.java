@@ -25,6 +25,11 @@ public abstract class CSVDataTreePanel<T extends CSVEntry> extends DataTreePanel
         super(rootName);
     }
 
+    @Override
+    protected boolean supportsCsvDataPanel() {
+        return true;
+    }
+
     protected abstract String getEntryTypeName();
 
     @Override

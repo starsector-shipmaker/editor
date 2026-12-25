@@ -334,14 +334,7 @@ public class ModSelectionDialog extends JDialog {
 
         JLabel detailsLabel = new JLabel(sb.toString());
         detailsLabel.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-        detailsLabel.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mouseClicked(java.awt.event.MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1) {
-                    checkBox.doClick(0);
-                }
-            }
-        });
+        detailsLabel.addMouseListener(new ToggleCheckBoxMouseAdapter(checkBox));
         card.add(detailsLabel, BorderLayout.CENTER);
 
         return card;
@@ -485,5 +478,20 @@ public class ModSelectionDialog extends JDialog {
     public void dispose() {
         if (fetchWorker != null) fetchWorker.cancel(true);
         super.dispose();
+    }
+
+    private static final class ToggleCheckBoxMouseAdapter extends java.awt.event.MouseAdapter {
+        private final JCheckBox checkBox;
+
+        private ToggleCheckBoxMouseAdapter(JCheckBox checkBox) {
+            this.checkBox = checkBox;
+        }
+
+        @Override
+        public void mouseClicked(java.awt.event.MouseEvent event) {
+            if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 1) {
+                checkBox.doClick(0);
+            }
+        }
     }
 }

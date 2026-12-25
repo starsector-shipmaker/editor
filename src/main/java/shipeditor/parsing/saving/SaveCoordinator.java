@@ -218,8 +218,9 @@ public final class SaveCoordinator {
         ShipLayer shipLayer = plan.layer();
         for (ShipSkin skin : plan.skins()) {
             Path path = skin.getSkinFilePath();
-            String name = path != null && path.getFileName() != null
-                    ? path.getFileName().toString() : skin.getSkinHullId() + ".skin (new file)";
+            Path fileName = path != null ? path.getFileName() : null;
+            String name = fileName != null
+                    ? fileName.toString() : skin.getSkinHullId() + ".skin (new file)";
             items.add(new SaveItem("skin " + name, path != null ? path.getParent() : null, false));
         }
         if (plan.writeHull() && shipLayer.getHull() != null) {

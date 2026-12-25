@@ -80,18 +80,7 @@ class DataMenu extends JMenu {
                     selectMods.setEnabled(enabled);
                 });
 
-        this.addMenuListener(new javax.swing.event.MenuListener() {
-            @Override
-            public void menuSelected(javax.swing.event.MenuEvent event) {
-                boolean available = !FileLoading.isLoadingInProgress();
-                reloadAllGameData.setEnabled(available);
-                reindexData.setEnabled(available);
-                selectMods.setEnabled(available);
-            }
-
-            @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }
-            @Override public void menuCanceled(javax.swing.event.MenuEvent event) { }
-        });
+        this.addMenuListener(new LoadingAvailabilityMenuListener(reloadAllGameData, reindexData, selectMods));
 
         JMenuItem dataFilters = new JMenuItem(StringManager.getString("DATA_FILTERS_1"));
         dataFilters.setIcon(FontIcon.of(BoxiconsRegular.FILTER, 16, Themes.getIconColor()));
@@ -167,6 +156,31 @@ class DataMenu extends JMenu {
                     StringManager.getString("FAILED_TO_PROCESS_JSON_FILE_N_MSG") + ex.getMessage(),
                     StringManager.getString("ERROR_CORRECTING_JSON_TITLE"), JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private static final class LoadingAvailabilityMenuListener implements javax.swing.event.MenuListener {
+        private final JMenuItem reloadAllGameData;
+        private final JMenuItem reindexData;
+        private final JMenuItem selectMods;
+
+        private LoadingAvailabilityMenuListener(JMenuItem reloadAllGameData,
+                                                JMenuItem reindexData,
+                                                JMenuItem selectMods) {
+            this.reloadAllGameData = reloadAllGameData;
+            this.reindexData = reindexData;
+            this.selectMods = selectMods;
+        }
+
+        @Override
+        public void menuSelected(javax.swing.event.MenuEvent event) {
+            boolean available = !FileLoading.isLoadingInProgress();
+            reloadAllGameData.setEnabled(available);
+            reindexData.setEnabled(available);
+            selectMods.setEnabled(available);
+        }
+
+        @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }
+        @Override public void menuCanceled(javax.swing.event.MenuEvent event) { }
     }
 
 }

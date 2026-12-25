@@ -102,7 +102,12 @@ public final class SaveSkinAction {
         updateEngineChanges(root, skin.getEngineSlotChanges());
 
         Path absolute = target.toAbsolutePath();
-        Path temporary = Files.createTempFile(absolute.getParent(), ".skin-save-", ".tmp");
+        Path parent = absolute.getParent();
+        if (parent == null) {
+            throw new IOException("Cannot determine parent directory for " + absolute);
+        }
+        Files.createDirectories(parent);
+        Path temporary = Files.createTempFile(parent, ".skin-save-", ".tmp");
         try {
             mapper.writerWithDefaultPrettyPrinter().writeValue(temporary.toFile(), root);
             try {

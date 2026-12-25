@@ -70,7 +70,9 @@ public class SaveCSVAction {
                 return;
             }
             List<Map<String, String>> updatedRows = updateRows(rawData, entry, rowId);
-            if (StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(path.getFileName().toString())
+            Path fileName = path.getFileName();
+            if (fileName != null
+                    && StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(fileName.toString())
                     && !confirmShipRows(updatedRows)) {
                 return;
             }
@@ -100,7 +102,9 @@ public class SaveCSVAction {
     }
 
     private static boolean canInitializeShipTable(Path path) throws IOException {
-        return StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(path.getFileName().toString())
+        Path fileName = path.getFileName();
+        return fileName != null
+                && StringConstants.SHIP_DATA_CSV.equalsIgnoreCase(fileName.toString())
                 && (Files.notExists(path) || (Files.isRegularFile(path) && Files.size(path) == 0));
     }
 
@@ -155,9 +159,14 @@ public class SaveCSVAction {
         });
         mapper.registerModule(module);
 
-        Path directory = path.toAbsolutePath().getParent();
+        Path absolutePath = path.toAbsolutePath();
+        Path directory = absolutePath.getParent();
+        Path fileName = absolutePath.getFileName();
+        if (directory == null || fileName == null) {
+            throw new IOException("Cannot determine target directory or filename for " + absolutePath);
+        }
         Files.createDirectories(directory);
-        Path tempPath = Files.createTempFile(directory, path.getFileName().toString(), ".tmp");
+        Path tempPath = Files.createTempFile(directory, fileName.toString(), ".tmp");
         log.debug("Writing {} CSV rows to {}", rows.size(), path);
         try {
             mapper.writer(outputSchema).writeValue(tempPath.toFile(), rows);

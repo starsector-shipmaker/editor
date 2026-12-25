@@ -151,28 +151,8 @@ public class SkinRemovalsPanel extends AbstractSkinOverridesPanel<AbstractTableM
                 KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_DELETE, 0), "removeEntry");
         jList.getInputMap(JComponent.WHEN_FOCUSED).put(
                 KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_BACK_SPACE, 0), "removeEntry");
-        jList.getActionMap().put("removeEntry", new AbstractAction() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent e) {
-                removeSelected.run();
-            }
-        });
-        jList.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override
-            public void mousePressed(java.awt.event.MouseEvent e) {
-                if (SwingUtilities.isRightMouseButton(e) && isSkinActive) {
-                    int idx = jList.locationToIndex(e.getPoint());
-                    if (idx >= 0) {
-                        jList.setSelectedIndex(idx);
-                        JPopupMenu menu = new JPopupMenu();
-                        JMenuItem removeItem = new JMenuItem(StringManager.getString("REMOVE"));
-                        removeItem.addActionListener(ev -> removeSelected.run());
-                        menu.add(removeItem);
-                        menu.show(jList, e.getX(), e.getY());
-                    }
-                }
-            }
-        });
+        jList.getActionMap().put("removeEntry", new RunnableAction(removeSelected));
+        jList.addMouseListener(new RemovalPopupMouseAdapter(jList, isSkinActive, removeSelected));
 
         JPanel controlPanel = new JPanel(new BorderLayout(4, 0));
         JTextField inputField = new JTextField();
@@ -237,5 +217,45 @@ public class SkinRemovalsPanel extends AbstractSkinOverridesPanel<AbstractTableM
             return (T) entry;
         }
         return null;
+    }
+
+    private static final class RunnableAction extends AbstractAction {
+        private final Runnable action;
+
+        private RunnableAction(Runnable action) {
+            this.action = action;
+        }
+
+        @Override
+        public void actionPerformed(java.awt.event.ActionEvent e) {
+            action.run();
+        }
+    }
+
+    private static final class RemovalPopupMouseAdapter extends java.awt.event.MouseAdapter {
+        private final JList<String> list;
+        private final boolean skinActive;
+        private final Runnable removeSelected;
+
+        private RemovalPopupMouseAdapter(JList<String> list, boolean skinActive, Runnable removeSelected) {
+            this.list = list;
+            this.skinActive = skinActive;
+            this.removeSelected = removeSelected;
+        }
+
+        @Override
+        public void mousePressed(java.awt.event.MouseEvent e) {
+            if (SwingUtilities.isRightMouseButton(e) && skinActive) {
+                int idx = list.locationToIndex(e.getPoint());
+                if (idx >= 0) {
+                    list.setSelectedIndex(idx);
+                    JPopupMenu menu = new JPopupMenu();
+                    JMenuItem removeItem = new JMenuItem(StringManager.getString("REMOVE"));
+                    removeItem.addActionListener(ev -> removeSelected.run());
+                    menu.add(removeItem);
+                    menu.show(list, e.getX(), e.getY());
+                }
+            }
+        }
     }
 }

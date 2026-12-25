@@ -62,6 +62,24 @@ public final class DatabaseQueryService {
                 metadata_json = excluded.metadata_json;
             """;
 
+    /** SQL used when upserting a single saved file row keyed by {@code file_path}. */
+    public static final String UPSERT_INDEXED_FILE_BY_PATH_SQL = """
+            INSERT INTO indexed_files (uuid, mod_id, entity_id, entity_name, entity_type, file_name, file_path, last_modified, file_hash, sprite_path, designation, metadata_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(file_path) DO UPDATE SET
+                mod_id = excluded.mod_id,
+                entity_id = excluded.entity_id,
+                entity_name = excluded.entity_name,
+                entity_type = excluded.entity_type,
+                file_name = excluded.file_name,
+                file_path = excluded.file_path,
+                last_modified = excluded.last_modified,
+                file_hash = excluded.file_hash,
+                sprite_path = excluded.sprite_path,
+                designation = excluded.designation,
+                metadata_json = excluded.metadata_json;
+            """;
+
     private static boolean isModActive(String modId) {
         return SettingsManager.isModActive(modId);
     }

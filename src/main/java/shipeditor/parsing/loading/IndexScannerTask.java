@@ -60,27 +60,31 @@ public final class IndexScannerTask {
                 modFolder = absoluteCandidate;
             }
         }
-        if (modFolder == null || modFolder.getFileName() == null) {
+        Path modFileName = modFolder != null ? modFolder.getFileName() : null;
+        if (modFolder == null || modFileName == null) {
             log.debug("Saved file is outside configured mod folders: {}", absolutePath);
             return IndexOutcome.OUTSIDE_CONFIGURED_MOD;
         }
 
-        String modId = modFolder.getFileName().toString();
+        String modId = modFileName.toString();
         DatabaseQueryService.ensureModExists(modId, modId, modFolder.toString());
         return indexSavedFileForMod(absolutePath, type, modId) ? IndexOutcome.INDEXED : IndexOutcome.FAILED;
     }
 
     static boolean indexSavedFileForMod(Path absolutePath, String type, String modId) {
+        Path fileNamePath = absolutePath.getFileName();
+        if (fileNamePath == null) {
+            log.debug("Saved file has no filename component: {}", absolutePath);
+            return false;
+        }
         EntityMetadata metadata = extractEntityMetadata(absolutePath.toFile(), type,
                 FileUtilities.getConfigured());
-        String filename = absolutePath.getFileName().toString();
+        String filename = fileNamePath.toString();
         String name = metadata.hullName() != null && !metadata.hullName().isBlank()
                 ? metadata.hullName() : filename.replaceFirst("\\.[^.]+$", "");
-        String sql = DatabaseQueryService.UPSERT_INDEXED_FILE_SQL.replace("ON CONFLICT(uuid)",
-                "ON CONFLICT(file_path)");
         log.debug("Updating saved file index for {} in mod {}", absolutePath, modId);
         try (Connection conn = DatabaseManager.getConnection();
-             PreparedStatement pstmt = conn.prepareStatement(sql)) {
+             PreparedStatement pstmt = conn.prepareStatement(DatabaseQueryService.UPSERT_INDEXED_FILE_BY_PATH_SQL)) {
             pstmt.setString(1, UUID.randomUUID().toString());
             pstmt.setString(2, modId);
             pstmt.setString(3, metadata.id());
@@ -142,8 +146,10 @@ public final class IndexScannerTask {
             while (paths.hasNext()) {
                 Path path = paths.next();
                 if (!Files.isRegularFile(path)) continue;
+                Path fileNamePath = path.getFileName();
+                if (fileNamePath == null) continue;
                 Path absolutePath = path.toAbsolutePath().normalize();
-                String filename = path.getFileName().toString();
+                String filename = fileNamePath.toString();
                 int dot = filename.lastIndexOf('.');
                 String extension = dot > 0 ? filename.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
                 if (!SPEC_EXTENSIONS.contains(extension) && !dataTargets.contains(absolutePath)) continue;

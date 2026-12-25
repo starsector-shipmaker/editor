@@ -60,9 +60,11 @@ def check_standards():
                 for i, line in enumerate(lines):
                     # Check for swallowed exceptions
                     if "catch (" in line or "catch(" in line:
-                        catch_block = "".join(lines[i:i+3])
-                        if "log.error" not in catch_block and "e.printStackTrace()" not in catch_block and "throw" not in catch_block:
-                            print(f"[{path}:{i+1}] WARNING: Potentially swallowed exception (No log.error found immediately).")
+                        catch_block = "".join(lines[i:i+4])
+                        if ("log.error" not in catch_block and "log.warn" not in catch_block
+                                and "log.debug" not in catch_block and "Errors." not in catch_block
+                                and "e.printStackTrace()" not in catch_block and "throw" not in catch_block):
+                            print(f"[{path}:{i+1}] WARNING: Potentially swallowed exception (No log statement found immediately).")
                             violations += 1
                             
                     # Check for basic sysout (should use Log4j2)

@@ -39,8 +39,8 @@ Hardcoded to `240×120` pixels. This prevents layout managers from collapsing th
 3. **All Layers** — Iterates `LayerManager.getLayers()`. For each `ViewerLayer`, calls `LayerPainter.paint()` then all of its `AbstractPointPainter` children.
 4. **Layer-Dependent Guides** — Borders, center markers, cursor guides (only if no drag is in progress).
 5. **Misc Points** — `MarkPointsPainter` for floating overlay annotations.
-6. **Dragged Objects** — Only rendered when `ViewerDropReceiver.isDragToViewerInProgress() && parent.isCursorInViewer()`. Draws ghostly 50%-opacity previews of items being dragged onto the canvas.
-7. **Hotkey Help** — On-demand texture-based shortcut overlay.
+6. **Dragged Objects** — `DraggedObjectsPainter`, rendered when `ViewerDropReceiver.isDragToViewerInProgress() && parent.isCursorInViewer()`. Draws translucent previews and context-matched status text via `TextRenderer` (`Variant required for module` when dragging `TRANSFERABLE_SHIP` in `VARIANT_MODULES` with module slots, slot fit checks for `TRANSFERABLE_VARIANT`, or `Hull to layer` / `Variant to layer` otherwise).
+7. **Hotkey Help** — On-demand texture-based shortcut overlay (`HotkeyHelpPainter`).
 
 ### Repaint Timer (Quirk: Not `requestAnimationFrame`)
 ```java

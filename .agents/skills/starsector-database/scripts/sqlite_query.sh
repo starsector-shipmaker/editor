@@ -1,10 +1,10 @@
 #!/bin/bash
 # Helper script to inspect the SQLite database from terminal.
-DB_PATH="$HOME/.gemini/antigravity-ide/settings/ship_editor_database.sqlite"
+DB_PATH="./ship_editor_database.sqlite"
 
 if [ ! -f "$DB_PATH" ]; then
-  # Fallback to local settings path if default doesn't exist
-  DB_PATH="./ship_editor_database.sqlite"
+  # Fallback to IDE settings directory if not in working directory
+  DB_PATH="$HOME/.gemini/antigravity-ide/settings/ship_editor_database.sqlite"
 fi
 
 if [ ! -f "$DB_PATH" ]; then

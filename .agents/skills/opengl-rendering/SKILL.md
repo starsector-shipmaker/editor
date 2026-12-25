@@ -27,6 +27,8 @@ The rendering context is integrated within Swing components:
 - **`SpriteRenderer.java`**: Handles textured sprite quads.
 - **`ShapeRenderer.java`**: Handles UI, overlays, grids, lines, rectangles, and circle geometry.
 - **`TextRenderer.java`**: LRU-cached (`MAX_CACHE_SIZE = 256` with `glDeleteTextures` eviction) AWT glyph-outline to OpenGL texture renderer (`drawTextGL`, `drawTextScreenGL`).
+- **`DraggedObjectsPainter.java`**: Renders translucent drag-and-drop ghost previews on the canvas; aligns with `ViewerDropReceiver.hasModuleSlotsInActiveLayer()` so dragging a `VariantFile` (`TRANSFERABLE_VARIANT`) in `VARIANT_MODULES` mode shows rotated slot compatibility hints, whereas dragging a base hull (`TRANSFERABLE_SHIP`) displays an amber `"Variant required for module"` hint (or `"Hull to layer"` when no module slots exist).
+- **`WeaponType` Color Distinction**: Use `WeaponType.getColor()` for OpenGL canvas slot/arc painting and `WeaponType.getUiTextColor(Color)` (backed by `Themes.ensureReadableForeground`) for Swing UI labels and badges.
 - **`FramebufferUtilities.java`**: Offscreen FBO (`GL_FRAMEBUFFER`) rendering for exporting layers or the viewer canvas to `BufferedImage` / PNG files (`renderLayerToImage`, `printLayerToImage`, `printViewerToImage`).
 - **`PolygonSimplifier.java` & `SpriteContourTracer.java`**: Geometric utilities implementing Douglas-Peucker polygon decimation and Moore-Neighbor boundary tracing (with Jacob's stopping criterion), delegated to by `CollisionHullGenerator` and `SpriteOutlineTracer`.
 - **Animated Weapon Frame Cycling**: `WeaponSprites` evaluates `currentFrame % frames.size()` per sprite part so static 1-frame barrels remain visible while multi-frame parts cycle via the `F6` hotkey.

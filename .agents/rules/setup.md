@@ -20,8 +20,9 @@ When an agent needs to build, compile, or set up the Starsector Ship Editor proj
 - On Ubuntu/Debian, internal IDE terminals (like VS Code) may completely ignore `~/.mavenrc`.
 - **Fix:** The `JAVA_HOME` must be explicitly exported in `~/.bashrc` (e.g., `export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64`) to prevent the environment from defaulting to the wrong Java version and crashing during compilation.
 
-## 4. Concurrent Maven Executions & Packaging
-- Always use `mvn package -DskipTests` for build verification so shader resources, Checkstyle validation, and shaded JAR assembly are verified.
+## 4. Concurrent Maven Executions, Tests & Packaging
+- Always use `mvn package -DskipTests` for build verification so shader resources, Checkstyle validation (`src/main/java` and `src/test/java`), shaded JAR assembly (`target/ship_editor.jar`), and atomic JAR publishing (`.mvn/PublishJar.java` → `./ship_editor.jar`) are verified.
+- Run tests explicitly with `mvn test -DskipTests=false` because `<skipTests>true</skipTests>` is set in `pom.xml`.
 - When running `mvn clean compile exec:java`, **never** execute concurrent background `mvn clean` tasks.
 - Maven's `exec:java` loads classes dynamically. A concurrent `clean` goal will purge the `target/classes` directory right as the application JVM initializes, throwing a `java.lang.NoClassDefFoundError` and crashing the startup sequence.
 

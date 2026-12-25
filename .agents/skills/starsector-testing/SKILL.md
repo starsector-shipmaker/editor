@@ -66,7 +66,7 @@ The test suite comprises **67 automated JUnit 5 and jqwik test classes** across 
 ## 3. What Requires Live GPU Verification
 
 ### Live OpenGL Canvas (`AWTGLCanvas`) Rendering
-While Swing dialogs, trees, spinners, and `LayerPainter` coordinate transforms are covered by automated unit and property-based tests, `PrimaryViewer`, `PaintOrderController`, and GL shader execution require a live OpenGL 3.3 context and display server for visual verification.
+While Swing dialogs, trees, spinners, LookAndFeel contrast, scrolling/DnD contracts, and `LayerPainter` coordinate transforms are covered by automated unit and property-based tests, `PrimaryViewer`, `PaintOrderController`, `DraggedObjectsPainter` overlay previews, `HotkeyHelpPainter`, and GL shader execution require a live OpenGL 3.3 context and display server for visual verification.
 
 ---
 
@@ -74,24 +74,23 @@ While Swing dialogs, trees, spinners, and `LayerPainter` coordinate transforms a
 
 ### Checkstyle
 - **Plugin**: `maven-checkstyle-plugin` 3.5.0 (`checkstyle.xml`)
-- Bound to the `validate` phase; enforces `PascalCase` types, `camelCase` methods/fields/parameters/local variables, and `UPPER_SNAKE_CASE` `static final` constants (except `log`).
+- Bound to the `validate` phase with `<includeTestSourceDirectory>true</includeTestSourceDirectory>` (validates BOTH `src/main/java` and `src/test/java`); enforces `PascalCase` types, `camelCase` methods/fields/parameters/local variables, and `UPPER_SNAKE_CASE` `static final` constants (except `log`).
 
 ### SpotBugs
 - **Plugin**: `spotbugs-maven-plugin` 4.10.3.0 (`spotbugs-annotations` 4.10.3, filter `spotbugs-exclude.xml`)
 - **Configuration**: `effort=Max`, `threshold=Low`, `xmlOutput=true`
 
 It catches:
-- Null pointer dereferences and redundant null checks
-- Unconfirmed casts (`BC_UNCONFIRMED_CAST`)
-- Unclosed resources (streams, connections)
-- Concurrency issues (race conditions, unsynchronized access)
-- Mutable object exposure (`@SuppressFBWarnings({"EI_EXPOSE_REP", "EI_EXPOSE_REP2", "MS_EXPOSE_REP"})` is used where mutable internal state is intentionally exposed for rendering performance)
+- Null pointer dereferences (`NP_NULL_ON_SOME_PATH_FROM_RETURN_VALUE` — cache nullable return values like `Path.getFileName()` in a local variable before checking and dereferencing)
+- Exposed synchronization lock objects in Lombok `@Getter` classes (`USO_UNSAFE_ACCESSIBLE_OBJECT_SYNCHRONIZATION` — annotate internal locks/lists with `@Getter(AccessLevel.NONE)`)
+- Inconsistent synchronization (`IS2_INCONSISTENT_SYNC` — synchronize on a dedicated `@Getter(AccessLevel.NONE) private final Object lock = new Object();` and snapshot unlocked IDs before entering `synchronized`)
+- Unwritten fields (`UWF_UNWRITTEN_FIELD`), unconfirmed casts (`BC_UNCONFIRMED_CAST`), unclosed resources, and mutable object exposure (`@SuppressFBWarnings` where mutable state is intentionally exposed for rendering performance)
 
 ---
 
 ## 5. Build Pipeline as Validation Gate
 
-- `mvn package -DskipTests` — Runs `enforcer:enforce`, `checkstyle:check`, `compile`, `jar`, and `shade` (creating `ship_editor.jar`).
+- `mvn package -DskipTests` — Runs `enforcer:enforce`, `checkstyle:check`, `compile`, `jar`, `shade`, and `.mvn/PublishJar.java` (atomically publishing `ship_editor.jar`).
 - `mvn test -DskipTests=false` — Executes the full JUnit Jupiter and jqwik test suite (since `<skipTests>true</skipTests>` is set by default in `pom.xml` for fast packaging).
 - `mvn spotbugs:check` — Runs SpotBugs static analysis verification.
 
@@ -169,3 +168,7 @@ When passing method references to generic containers/spinners that expect wrappe
 
 ### Redundant Suppressions
 Avoid leaving `@SuppressWarnings("unused")` or similar compiler overrides on classes/methods unless there is a specific, active reason to silence a compiler error. Redundant suppressions cause ECJ warnings about unused annotations.
+
+### Headless Swing, EDT & LookAndFeel Test Hygiene
+- Dispatch Swing LookAndFeel, `EventBus.publish()`, and component tree assertions on the EDT via `SwingUtilities.invokeAndWait(...)`; snapshot `UIManager.getLookAndFeel()` in `@BeforeEach` and restore it plus `Themes.setupColors()`, `EventBus.reset()`, and `UndoOverseer` stacks in `@AfterEach`.
+- Because `DefaultListCellRenderer` reuses a flyweight `this` component instance across `getListCellRendererComponent(...)` calls, read properties (`getBackground()`, `getForeground()`) before rendering subsequent rows in assertions.

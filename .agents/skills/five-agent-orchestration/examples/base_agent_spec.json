@@ -27,6 +27,6 @@
     "TypeName": "self",
     "Role": "Robustness Enhancer",
     "Model": "inherit",
-    "Prompt": "WAKE UP: Hunt for naked I/O or JSON parsers and swallowed stack-traces. Wrap them in safe try-catch blocks utilizing @Log4j2 and trace breakpoints per .agents/skills/starsector-coding-standards/SKILL.md. DO NOT apply changes immediately; report your proposed targets to the central Orchestrator for review."
+    "Prompt": "WAKE UP: Hunt for naked I/O or JSON parsers, swallowed stack-traces, off-EDT modal dialogs, or blocking I/O in Swing renderers. Wrap them in safe try-catch blocks utilizing @Log4j2, EDT-safe Errors.resolveDialogOwner(), non-modal WeaponFirePanelUtilities validation, weak BiConsumer EventBus listeners, and SpotBugs-safe synchronization per .agents/skills/starsector-coding-standards/SKILL.md and .agents/skills/starsector-architecture/SKILL.md. DO NOT apply changes immediately; report your proposed targets to the central Orchestrator for review."
   }
 ]

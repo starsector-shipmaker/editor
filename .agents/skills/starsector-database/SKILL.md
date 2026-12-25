@@ -138,7 +138,7 @@ SQLite JDBC URLs require forward slashes even on Windows to prevent path escape 
 2. **Integrity**: `PRAGMA integrity_check` returns `"ok"`?
 3. **Schema**: Can `SELECT count(*) FROM mods` and `SELECT count(*) FROM indexed_files` execute without error?
 
-If any check fails, `initializeDatabase()` calls `deleteDatabase()` (which closes `dataSource` and removes `.sqlite`, `-wal`, and `-shm` files) and recreates the database from scratch:
+If any check fails, `initializeDatabase()` calls `deleteDatabase()` (which closes `HikariDataSource` cleanly and removes `.sqlite`, `-wal`, and `-shm` files) and recreates the database from scratch:
 ```java
 if (databaseExists() && !isDatabaseValid()) {
     log.warn("Database file exists but is invalid or corrupted. Deleting and recreating...");
@@ -216,4 +216,4 @@ The core Starsector game folder is indexed with the hardcoded mod ID `"starsecto
 
 ## 8. Database File Location
 
-The database is located in the project working directory (`./ship_editor_database.sqlite`) resolved by `DatabaseManager.getDatabaseFilePath()`.
+The database path is resolved by `DatabaseManager.getDatabaseFilePath()` (synchronized on `STATIC_LOCK`) inside the parent directory of `SettingsManager.getSettingsPath()` (`./ship_editor_database.sqlite` in the application working directory by default).
